@@ -1,6 +1,8 @@
 import json
-from unittest.mock import MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
+
+from spotapi.models.catalogue.playlist_track import PlaylistTrack
 
 from youtube_downloader.spotify import (
     extract_spotify_playlist_metadata,
@@ -26,23 +28,27 @@ def test_is_valid_spotify_track_url():
 
 
 def test_extract_spotify_track_info_success():
-    sample_spotdl_output = json.dumps([
-        {
-            "name": "Never Gonna Give You Up",
-            "artists": ["Rick Astley"],
-            "artist": "Rick Astley",
-            "album_name": "Whenever You Need Somebody",
-            "duration": 213,
-            "year": 1987,
-            "track_number": 1,
-            "song_id": "4cOdK2wGLETKBW3PvgPWqT",
-            "url": "https://open.spotify.com/track/4cOdK2wGLETKBW3PvgPWqT",
-            "cover_url": "https://i.scdn.co/image/ab67616d0000b273baf89eb11ec7c657805d2da0",
-        }
-    ])
+    mock_track = MagicMock()
+    mock_track.name = "Never Gonna Give You Up"
+    mock_track.duration = MagicMock(total_milliseconds=213000)
+    mock_track.track_number = 1
+    
+    mock_artist_profile = MagicMock()
+    mock_artist_profile.name = "Rick Astley"
+    mock_artist = MagicMock()
+    mock_artist.profile = mock_artist_profile
+    mock_track.first_artist = MagicMock()
+    mock_track.first_artist.items = [mock_artist]
+    mock_track.other_artists = None
+    
+    mock_album = MagicMock()
+    mock_album.name = "Whenever You Need Somebody"
+    mock_album.cover_art = MagicMock(sources=[MagicMock(url="https://i.scdn.co/image/ab67616d0000b273baf89eb11ec7c657805d2da0")])
+    mock_album.date = MagicMock(year=1987)
+    mock_track.album_of_track = mock_album
 
-    with patch("youtube_downloader.spotify.subprocess.run") as mock_run:
-        mock_run.return_value = MagicMock(returncode=0, stdout=sample_spotdl_output, stderr="")
+    with patch("youtube_downloader.spotify.Public.get_track", new_callable=AsyncMock) as mock_get_track:
+        mock_get_track.return_value = mock_track
         data = extract_spotify_track_info("https://open.spotify.com/track/4cOdK2wGLETKBW3PvgPWqT")
 
         assert data["title"] == "Never Gonna Give You Up"
@@ -55,15 +61,16 @@ def test_extract_spotify_track_info_success():
 
 
 def test_extract_spotify_track_info_subprocess_failure():
-    with patch("youtube_downloader.spotify.subprocess.run") as mock_run:
-        mock_run.return_value = MagicMock(returncode=1, stdout="", stderr="Error: Track not found")
-        with pytest.raises(ValueError, match="SpotDL failed to fetch metadata"):
+    with patch("youtube_downloader.spotify.Public.get_track", new_callable=AsyncMock) as mock_get_track:
+        mock_get_track.side_effect = Exception("Track not found")
+        with pytest.raises(ValueError, match="SpotAPI failed to fetch track metadata"):
             extract_spotify_track_info("https://open.spotify.com/track/4cOdK2wGLETKBW3PvgPWqT")
 
 
 def test_extract_spotify_track_binary_not_found():
-    with patch("youtube_downloader.spotify.subprocess.run", side_effect=FileNotFoundError):
-        with pytest.raises(ValueError, match="SpotDL binary not found"):
+    with patch("youtube_downloader.spotify.Public.get_track", new_callable=AsyncMock) as mock_get_track:
+        mock_get_track.side_effect = Exception("Network error")
+        with pytest.raises(ValueError, match="SpotAPI failed to fetch track metadata"):
             extract_spotify_track_info("https://open.spotify.com/track/4cOdK2wGLETKBW3PvgPWqT")
 
 
@@ -85,45 +92,57 @@ def test_is_valid_spotify_playlist_and_album_urls():
 
 
 def test_extract_spotify_playlist_metadata_success():
-    sample_spotdl_output = json.dumps([
-        {
-            "name": "Song One",
-            "artists": ["Artist A"],
-            "artist": "Artist A",
-            "album_name": "Album X",
-            "duration": 180,
-            "year": 2021,
-            "track_number": 1,
-            "song_id": "track1111111111111111",
-            "url": "https://open.spotify.com/track/track1111111111111111",
-            "cover_url": "https://i.scdn.co/image/art1.jpg",
-            "song_list": {
-                "name": "My Great Playlist",
-                "author": "Curator User",
-                "url": "https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M",
-            },
-        },
-        {
-            "name": "Song Two",
-            "artists": ["Artist B", "Artist C"],
-            "artist": "Artist B",
-            "album_name": "Album Y",
-            "duration": 240,
-            "year": 2022,
-            "track_number": 2,
-            "song_id": "track2222222222222222",
-            "url": "https://open.spotify.com/track/track2222222222222222",
-            "cover_url": "https://i.scdn.co/image/art2.jpg",
-            "song_list": {
-                "name": "My Great Playlist",
-                "author": "Curator User",
-                "url": "https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M",
-            },
-        },
-    ])
+    mock_playlist = MagicMock()
+    mock_playlist.name = "My Great Playlist"
+    mock_owner_data = MagicMock()
+    mock_owner_data.name = "Curator User"
+    mock_owner_v2 = MagicMock()
+    mock_owner_v2.data = mock_owner_data
+    mock_playlist.owner_v2 = mock_owner_v2
+    mock_playlist.images = MagicMock()
+    mock_playlist.images.items = [MagicMock(sources=[MagicMock(url="https://i.scdn.co/image/art1.jpg")])]
 
-    with patch("youtube_downloader.spotify.subprocess.run") as mock_run:
-        mock_run.return_value = MagicMock(returncode=0, stdout=sample_spotdl_output, stderr="")
+    mock_track1 = MagicMock(spec=PlaylistTrack)
+    mock_track1.name = "Song One"
+    mock_track1.uri = "https://open.spotify.com/track/track1111111111111111"
+    mock_track1.track_number = 1
+    mock_track1.artists = MagicMock()
+    artist1_profile = MagicMock()
+    artist1_profile.name = "Artist A"
+    mock_track1.artists.items = [MagicMock(profile=artist1_profile)]
+    mock_track1.album_of_track = MagicMock(
+        name="Album X",
+        cover_art=MagicMock(sources=[MagicMock(url="https://i.scdn.co/image/art1.jpg")]),
+    )
+    mock_track1.duration = MagicMock(total_milliseconds=180000)
+
+    mock_track2 = MagicMock(spec=PlaylistTrack)
+    mock_track2.name = "Song Two"
+    mock_track2.uri = "https://open.spotify.com/track/track2222222222222222"
+    mock_track2.track_number = 2
+    mock_track2.artists = MagicMock()
+    artist2_profile = MagicMock()
+    artist2_profile.name = "Artist B"
+    mock_track2.artists.items = [MagicMock(profile=artist2_profile)]
+    mock_track2.album_of_track = MagicMock(
+        name="Album Y",
+        cover_art=MagicMock(sources=[MagicMock(url="https://i.scdn.co/image/art2.jpg")]),
+    )
+    mock_track2.duration = MagicMock(total_milliseconds=240000)
+
+    mock_entries = [
+        MagicMock(item=mock_track1),
+        MagicMock(item=mock_track2),
+    ]
+
+    async def mock_iter(*args, **kwargs):
+        for entry in mock_entries:
+            yield entry
+
+    with patch("youtube_downloader.spotify.Public.get_playlist", new_callable=AsyncMock) as mock_get_playlist, \
+         patch("youtube_downloader.spotify.Public.iter_playlist_items", side_effect=mock_iter):
+        mock_get_playlist.return_value = mock_playlist
+
         manifest = extract_spotify_playlist_metadata("https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M")
 
         assert manifest["title"] == "My Great Playlist"
@@ -146,24 +165,31 @@ def test_extract_spotify_playlist_metadata_success():
 
 
 def test_extract_spotify_album_info_success():
-    sample_spotdl_output = json.dumps([
-        {
-            "name": "Track Alpha",
-            "artists": ["The Band"],
-            "artist": "The Band",
-            "album_name": "The Masterpiece",
-            "album_artist": "The Band",
-            "duration": 195,
-            "year": 2024,
-            "track_number": 1,
-            "song_id": "trackAlpha1111111111",
-            "url": "https://open.spotify.com/track/trackAlpha1111111111",
-            "cover_url": "https://i.scdn.co/image/album_art.jpg",
-        }
-    ])
+    mock_album = MagicMock()
+    mock_album.name = "The Masterpiece"
+    mock_album.cover_art = MagicMock(sources=[MagicMock(url="https://i.scdn.co/image/album_art.jpg")])
+    mock_album.date = MagicMock(year=2024)
+    mock_album.artists = MagicMock()
+    album_artist_profile = MagicMock()
+    album_artist_profile.name = "The Band"
+    mock_album.artists.items = [MagicMock(profile=album_artist_profile)]
 
-    with patch("youtube_downloader.spotify.subprocess.run") as mock_run:
-        mock_run.return_value = MagicMock(returncode=0, stdout=sample_spotdl_output, stderr="")
+    mock_track = MagicMock()
+    mock_track.name = "Track Alpha"
+    mock_track.uri = "https://open.spotify.com/track/trackAlpha1111111111"
+    mock_track.track_number = 1
+    mock_track.duration = MagicMock(total_milliseconds=195000)
+    mock_track.artists = MagicMock()
+    track_artist_profile = MagicMock()
+    track_artist_profile.name = "The Band"
+    mock_track.artists.items = [MagicMock(profile=track_artist_profile)]
+
+    mock_album.tracks = MagicMock()
+    mock_album.tracks.items = [mock_track]
+
+    with patch("youtube_downloader.spotify.Public.get_album", new_callable=AsyncMock) as mock_get_album:
+        mock_get_album.return_value = mock_album
+
         manifest = extract_spotify_playlist_metadata("https://open.spotify.com/album/5Z9iiGl2FcIfa3BMiv6OIw")
 
         assert manifest["title"] == "The Masterpiece"

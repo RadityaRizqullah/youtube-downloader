@@ -237,7 +237,7 @@ async def test_batch_create_download_jobs():
             assert len(data["queued"]) == 2
             assert len(data["failed"]) == 1
             assert data["failed"][0]["url"] == "not-a-valid-url"
-            assert "Invalid YouTube URL" in data["failed"][0]["error"]
+            assert "Invalid YouTube or Spotify URL" in data["failed"][0]["error"]
 
             for job in data["queued"]:
                 assert job["state"] == "PENDING"

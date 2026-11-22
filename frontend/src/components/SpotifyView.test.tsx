@@ -61,10 +61,15 @@ describe('SpotifyView Component', () => {
       track_number: 1,
     }
 
-    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce({
-      ok: true,
-      json: async () => mockTrack,
-    } as Response)
+    vi.spyOn(globalThis, 'fetch').mockImplementation((url) => {
+      if (url.toString().includes('/api/spotify/info')) {
+        return Promise.resolve({ ok: true, json: async () => mockTrack } as Response)
+      }
+      if (url.toString().includes('open.spotify.com/oembed')) {
+        return Promise.resolve({ ok: true, json: async () => ({ thumbnail_url: 'https://i.scdn.co/image/mock-art.jpg' }) } as Response)
+      }
+      return Promise.reject(new Error('Unknown URL'))
+    })
 
     render(<SpotifyView />)
 
@@ -104,10 +109,15 @@ describe('SpotifyView Component', () => {
       track_number: 1,
     }
 
-    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce({
-      ok: true,
-      json: async () => mockTrack,
-    } as Response)
+    vi.spyOn(globalThis, 'fetch').mockImplementation((url) => {
+      if (url.toString().includes('/api/spotify/info')) {
+        return Promise.resolve({ ok: true, json: async () => mockTrack } as Response)
+      }
+      if (url.toString().includes('open.spotify.com/oembed')) {
+        return Promise.resolve({ ok: true, json: async () => ({ thumbnail_url: 'https://i.scdn.co/image/mock-art.jpg' }) } as Response)
+      }
+      return Promise.reject(new Error('Unknown URL'))
+    })
 
     const onQueueMock = vi.fn().mockResolvedValue({})
 
@@ -139,10 +149,15 @@ describe('SpotifyView Component', () => {
   })
 
   it('fetches playlist manifest from /api/spotify/playlist, renders all tracks with titles, artists, durations, and checkboxes', async () => {
-    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce({
-      ok: true,
-      json: async () => mockPlaylistFixture,
-    } as Response)
+    vi.spyOn(globalThis, 'fetch').mockImplementation((url) => {
+      if (url.toString().includes('/api/spotify/playlist')) {
+        return Promise.resolve({ ok: true, json: async () => mockPlaylistFixture } as Response)
+      }
+      if (url.toString().includes('open.spotify.com/oembed')) {
+        return Promise.resolve({ ok: true, json: async () => ({ thumbnail_url: 'https://i.scdn.co/image/playlist-cover.jpg' }) } as Response)
+      }
+      return Promise.reject(new Error('Unknown URL'))
+    })
 
     render(<SpotifyView />)
 
@@ -176,10 +191,15 @@ describe('SpotifyView Component', () => {
   })
 
   it('allows toggling individual songs, select all, and deselect all', async () => {
-    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce({
-      ok: true,
-      json: async () => mockPlaylistFixture,
-    } as Response)
+    vi.spyOn(globalThis, 'fetch').mockImplementation((url) => {
+      if (url.toString().includes('/api/spotify/playlist')) {
+        return Promise.resolve({ ok: true, json: async () => mockPlaylistFixture } as Response)
+      }
+      if (url.toString().includes('open.spotify.com/oembed')) {
+        return Promise.resolve({ ok: true, json: async () => ({ thumbnail_url: 'https://i.scdn.co/image/playlist-cover.jpg' }) } as Response)
+      }
+      return Promise.reject(new Error('Unknown URL'))
+    })
 
     render(<SpotifyView />)
 
@@ -217,10 +237,15 @@ describe('SpotifyView Component', () => {
       total_failed: 0,
     })
 
-    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce({
-      ok: true,
-      json: async () => mockPlaylistFixture,
-    } as Response)
+    vi.spyOn(globalThis, 'fetch').mockImplementation((url) => {
+      if (url.toString().includes('/api/spotify/playlist')) {
+        return Promise.resolve({ ok: true, json: async () => mockPlaylistFixture } as Response)
+      }
+      if (url.toString().includes('open.spotify.com/oembed')) {
+        return Promise.resolve({ ok: true, json: async () => ({ thumbnail_url: 'https://i.scdn.co/image/playlist-cover.jpg' }) } as Response)
+      }
+      return Promise.reject(new Error('Unknown URL'))
+    })
 
     render(<SpotifyView onQueueSpotifyPlaylist={onQueuePlaylistMock} />)
 

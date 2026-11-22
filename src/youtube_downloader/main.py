@@ -350,15 +350,27 @@ async def create_batch_jobs(payload: BatchDownloadRequest, db: Session = Depends
         if not url:
             continue
         total_submitted += 1
-        if not is_valid_youtube_url(url):
-            failed.append(BatchDownloadError(url=url, error="Invalid YouTube URL format"))
+        
+        is_yt = is_valid_youtube_url(url)
+        is_spot = is_valid_spotify_track_url(url) or is_valid_spotify_collection_url(url)
+        
+        if not is_yt and not is_spot:
+            failed.append(BatchDownloadError(url=url, error="Invalid YouTube or Spotify URL format"))
             continue
+
+        audio_only = payload.audio_only
+        format_choice = payload.format
+        quality_choice = payload.quality
+        
+        if is_spot:
+            audio_only = True
+            format_choice = resolve_spotify_format(format_choice)
 
         job = DownloadJob(
             url=url,
-            format=payload.format,
-            quality=payload.quality,
-            audio_only=payload.audio_only,
+            format=format_choice,
+            quality=quality_choice,
+            audio_only=audio_only,
             state=JobState.PENDING.value,
             progress=0.0,
         )
