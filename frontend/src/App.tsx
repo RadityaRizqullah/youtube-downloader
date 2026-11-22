@@ -165,6 +165,22 @@ export default function App() {
       .catch(() => {})
   }, [])
 
+  // Listen for job refresh events from child components
+  useEffect(() => {
+    const handleRefresh = () => {
+      fetch('/api/jobs')
+        .then((res) => res.json())
+        .then((data) => {
+          if (Array.isArray(data)) {
+            setJobs(data)
+          }
+        })
+        .catch(() => {})
+    }
+    window.addEventListener('refreshJobs', handleRefresh)
+    return () => window.removeEventListener('refreshJobs', handleRefresh)
+  }, [])
+
   // Setup WebSocket connection for real-time progress updates
   useEffect(() => {
     const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:'

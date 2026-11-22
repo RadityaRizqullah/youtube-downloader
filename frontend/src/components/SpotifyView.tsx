@@ -370,6 +370,9 @@ export function SpotifyView({
           `Queued ${queuedCount} Spotify track${queuedCount === 1 ? '' : 's'} (${batchFormat.toUpperCase()} • ${chosenQuality}). Check queue below.`
         )
       }
+
+      // Trigger job list refresh by dispatching custom event
+      window.dispatchEvent(new CustomEvent('refreshJobs'))
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Error queueing batch'
       setBatchSummary(`Error: ${msg}`)

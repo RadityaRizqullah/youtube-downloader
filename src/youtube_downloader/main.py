@@ -352,22 +352,40 @@ async def create_batch_jobs(payload: BatchDownloadRequest, db: Session = Depends
         total_submitted += 1
         
         is_yt = is_valid_youtube_url(url)
-        is_spot = is_valid_spotify_track_url(url) or is_valid_spotify_collection_url(url)
+        is_spot_track = is_valid_spotify_track_url(url)
         
-        if not is_yt and not is_spot:
-            failed.append(BatchDownloadError(url=url, error="Invalid YouTube or Spotify URL format"))
+        if not is_yt and not is_spot_track:
+            failed.append(BatchDownloadError(url=url, error="Invalid YouTube or Spotify track URL format"))
             continue
 
         audio_only = payload.audio_only
         format_choice = payload.format
         quality_choice = payload.quality
         
-        if is_spot:
+        title = None
+        uploader = None
+        duration_s = None
+        thumbnail = None
+        
+        if is_spot_track:
             audio_only = True
             format_choice = resolve_spotify_format(format_choice)
+            try:
+                metadata = await asyncio.to_thread(extract_spotify_track_info, url)
+                title = metadata.get("title")
+                uploader = metadata.get("artist")
+                duration_s = metadata.get("duration_s")
+                thumbnail = metadata.get("cover_url")
+            except Exception as exc:
+                failed.append(BatchDownloadError(url=url, error=f"Failed to fetch metadata: {exc}"))
+                continue
 
         job = DownloadJob(
             url=url,
+            title=title,
+            uploader=uploader,
+            duration_s=duration_s,
+            thumbnail=thumbnail,
             format=format_choice,
             quality=quality_choice,
             audio_only=audio_only,
