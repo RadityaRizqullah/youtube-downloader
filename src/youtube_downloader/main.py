@@ -193,6 +193,17 @@ async def update_settings(payload: SettingsUpdate, db: Session = Depends(get_db)
                 raise HTTPException(status_code=400, detail=f"cookies.txt not found: {cf}")
         settings.cookies_file = str(Path(cf).expanduser()) if cf else None
 
+    if payload.max_livestream_duration_s is not None:
+        if payload.max_livestream_duration_s < 60:
+            raise HTTPException(status_code=400, detail="Max livestream duration must be at least 60 seconds")
+        settings.max_livestream_duration_s = payload.max_livestream_duration_s
+
+    if payload.max_livestream_concurrency is not None:
+        if payload.max_livestream_concurrency < 1 or payload.max_livestream_concurrency > 5:
+            raise HTTPException(status_code=400, detail="Max livestream concurrency must be between 1 and 5")
+        settings.max_livestream_concurrency = payload.max_livestream_concurrency
+        await queue_manager.update_livestream_concurrency(payload.max_livestream_concurrency)
+
     db.commit()
     db.refresh(settings)
     return settings
@@ -266,6 +277,8 @@ async def create_job(payload: DownloadJobCreate, db: Session = Depends(get_db)):
         audio_only=payload.audio_only,
         start_time_s=payload.start_time_s,
         end_time_s=payload.end_time_s,
+        is_livestream=payload.is_livestream,
+        max_duration_s=payload.max_duration_s,
         state=JobState.PENDING.value,
         progress=0.0,
     )

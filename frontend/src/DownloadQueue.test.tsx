@@ -174,4 +174,76 @@ describe('DownloadQueue Component', () => {
     fireEvent.click(individualDelete)
     expect(handleDelete).toHaveBeenCalledWith('job-4')
   })
+
+  it('renders live badge and indeterminate progress for active livestream job', () => {
+    const liveJob: DownloadJob = {
+      id: 'job-live-1',
+      url: 'https://youtube.com/watch?v=live',
+      title: 'Ongoing Live Stream',
+      uploader: 'Streamer',
+      duration_s: 0,
+      thumbnail: null,
+      format: 'mp4',
+      quality: 'best',
+      audio_only: false,
+      state: 'DOWNLOADING',
+      progress: 0.0,
+      error: null,
+      output_path: null,
+      is_livestream: true,
+      metrics: {
+        bytes_downloaded: 20971520, // 20 MB
+        elapsed_s: 75, // 01:15
+      },
+    }
+
+    render(
+      <DownloadQueue
+        jobs={[liveJob]}
+        onCancel={vi.fn()}
+        onCancelAll={vi.fn()}
+        onRetry={vi.fn()}
+        onDelete={vi.fn()}
+        onClearCompleted={vi.fn()}
+      />
+    )
+
+    expect(screen.getByText('Live')).toBeInTheDocument()
+    expect(screen.getByText(/Recording livestream/i)).toBeInTheDocument()
+    expect(screen.getByText(/01:15/)).toBeInTheDocument()
+    expect(screen.getByText(/20\.0 MB/)).toBeInTheDocument()
+  })
+
+  it('renders partial recording indicator for cancelled livestream with output_path', () => {
+    const cancelledLiveJob: DownloadJob = {
+      id: 'job-live-2',
+      url: 'https://youtube.com/watch?v=live2',
+      title: 'Stopped Stream',
+      uploader: 'Streamer',
+      duration_s: 0,
+      thumbnail: null,
+      format: 'mp4',
+      quality: 'best',
+      audio_only: false,
+      state: 'CANCELLED',
+      progress: 0.0,
+      error: 'Cancelled by user (partial recording saved)',
+      output_path: '/downloads/Stopped Stream_partial.mp4',
+      is_livestream: true,
+    }
+
+    render(
+      <DownloadQueue
+        jobs={[cancelledLiveJob]}
+        onCancel={vi.fn()}
+        onCancelAll={vi.fn()}
+        onRetry={vi.fn()}
+        onDelete={vi.fn()}
+        onClearCompleted={vi.fn()}
+      />
+    )
+
+    expect(screen.getByText(/Partial recording saved/i)).toBeInTheDocument()
+    expect(screen.getByText(/\/downloads\/Stopped Stream_partial\.mp4/)).toBeInTheDocument()
+  })
 })

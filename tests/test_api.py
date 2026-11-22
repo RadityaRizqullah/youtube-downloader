@@ -529,6 +529,73 @@ async def test_create_clip_download_job_validations():
             assert "cannot exceed video duration" in res.json()["detail"]
 
 
+@pytest.mark.asyncio
+async def test_create_livestream_job():
+    with patch("youtube_downloader.main.queue_manager.enqueue"):
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+            payload = {
+                "url": "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+                "title": "Live Stream Test",
+                "is_livestream": True,
+                "max_duration_s": 7200,
+            }
+            res = await client.post("/api/jobs", json=payload)
+            assert res.status_code == 201
+            data = res.json()
+            assert data["is_livestream"] is True
+            assert data["max_duration_s"] == 7200
+
+
+@pytest.mark.asyncio
+async def test_livestream_settings():
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        # Check defaults
+        res = await client.get("/api/settings")
+        assert res.status_code == 200
+        data = res.json()
+        assert "max_livestream_duration_s" in data
+        assert "max_livestream_concurrency" in data
+
+        # Update livestream settings
+        update_payload = {
+            "max_livestream_duration_s": 7200,
+            "max_livestream_concurrency": 2,
+        }
+        res_update = await client.put("/api/settings", json=update_payload)
+        assert res_update.status_code == 200
+        updated = res_update.json()
+        assert updated["max_livestream_duration_s"] == 7200
+        assert updated["max_livestream_concurrency"] == 2
+
+
+@pytest.mark.asyncio
+async def test_info_livestream_metadata():
+    mock_metadata = {
+        "url": "https://www.youtube.com/watch?v=live1234567",
+        "title": "Live Stream Title",
+        "uploader": "Streamer",
+        "duration_s": 0,
+        "thumbnail": "https://example.com/thumb.jpg",
+        "is_live": True,
+    }
+    with patch("youtube_downloader.main.extract_video_info", return_value=mock_metadata):
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+            res = await client.get("/api/info", params={"url": "https://www.youtube.com/watch?v=live1234567"})
+            assert res.status_code == 200
+            data = res.json()
+            assert data["is_live"] is True
+
+
+@pytest.mark.asyncio
+async def test_info_upcoming_stream_rejected():
+    with patch("youtube_downloader.main.extract_video_info", side_effect=ValueError("Livestream has not started yet")):
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+            res = await client.get("/api/info", params={"url": "https://www.youtube.com/watch?v=live1234567"})
+            assert res.status_code == 400
+            assert "Livestream has not started yet" in res.json()["detail"]
+
+
+
 
 
 

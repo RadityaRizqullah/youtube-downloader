@@ -26,6 +26,39 @@ def test_extract_video_info_extracts_available_qualities():
         assert meta["thumbnail"] == "https://example.com/thumb.jpg"
         assert "available_qualities" in meta
         assert meta["available_qualities"] == ["1080p", "720p", "360p"]
+        assert meta["is_live"] is False
+
+
+def test_extract_video_info_detects_active_livestream():
+    mock_info = {
+        "title": "Live Stream Title",
+        "uploader": "Live Streamer",
+        "duration": None,
+        "is_live": True,
+        "formats": [
+            {"vcodec": "avc1.4d401f", "height": 720, "ext": "mp4"},
+        ],
+    }
+    with patch("youtube_downloader.extractor.yt_dlp.YoutubeDL") as mock_ydl_cls:
+        mock_ydl_cls.return_value.__enter__.return_value.extract_info.return_value = mock_info
+        meta = extract_video_info("https://www.youtube.com/watch?v=dQw4w9WgXcQ")
+        assert meta["is_live"] is True
+        assert meta["duration_s"] == 0
+
+
+def test_extract_video_info_rejects_upcoming_livestream():
+    import pytest
+
+    mock_info = {
+        "title": "Upcoming Stream",
+        "uploader": "Streamer",
+        "live_status": "is_upcoming",
+    }
+    with patch("youtube_downloader.extractor.yt_dlp.YoutubeDL") as mock_ydl_cls:
+        mock_ydl_cls.return_value.__enter__.return_value.extract_info.return_value = mock_info
+        with pytest.raises(ValueError, match="Livestream has not started yet"):
+            extract_video_info("https://www.youtube.com/watch?v=dQw4w9WgXcQ")
+
 
 
 def test_extract_video_info_without_formats_defaults_empty():
@@ -46,6 +79,14 @@ def test_is_playlist_url_detection():
     assert is_playlist_url("https://youtube.com/playlist?list=PL12345") is True
     assert is_playlist_url("https://www.youtube.com/watch?v=dQw4w9WgXcQ") is False
     assert is_playlist_url("https://youtu.be/dQw4w9WgXcQ") is False
+
+
+def test_is_valid_youtube_url_accepts_live_format():
+    from youtube_downloader.extractor import is_valid_youtube_url
+
+    assert is_valid_youtube_url("https://www.youtube.com/live/XR17Hn2QG30") is True
+    assert is_valid_youtube_url("https://www.youtube.com/live/XR17Hn2QG30?si=abc123") is True
+    assert is_valid_youtube_url("https://youtube.com/live/dQw4w9WgXcQ") is True
 
 
 def test_extract_playlist_info_parses_manifest_flat():

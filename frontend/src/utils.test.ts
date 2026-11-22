@@ -3,6 +3,7 @@ import {
   isValidYouTubeUrl,
   isPlaylistUrl,
   formatDuration,
+  formatBytes,
   validateBatchUrls,
   extractVideoId,
   formatTimestamp,
@@ -21,6 +22,11 @@ describe('isValidYouTubeUrl', () => {
 
   it('accepts shorts url', () => {
     expect(isValidYouTubeUrl('https://www.youtube.com/shorts/dQw4w9WgXcQ')).toBe(true)
+  })
+
+  it('accepts live url', () => {
+    expect(isValidYouTubeUrl('https://www.youtube.com/live/dQw4w9WgXcQ')).toBe(true)
+    expect(isValidYouTubeUrl('https://www.youtube.com/live/dQw4w9WgXcQ?si=abc123')).toBe(true)
   })
 
   it('accepts playlist url', () => {
@@ -72,6 +78,15 @@ describe('extractVideoId', () => {
   it('returns null for non-video or invalid url', () => {
     expect(extractVideoId('https://example.com/video')).toBeNull()
     expect(extractVideoId('not-a-url')).toBeNull()
+  })
+})
+
+describe('formatBytes', () => {
+  it('formats byte numbers into human readable strings', () => {
+    expect(formatBytes(0)).toBe('0 B')
+    expect(formatBytes(1024)).toBe('1.0 KB')
+    expect(formatBytes(1048576)).toBe('1.0 MB')
+    expect(formatBytes(1073741824)).toBe('1.0 GB')
   })
 })
 

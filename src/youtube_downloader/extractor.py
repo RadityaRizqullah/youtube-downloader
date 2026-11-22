@@ -4,7 +4,7 @@ from typing import Any
 import yt_dlp  # type: ignore[import-untyped]
 
 YOUTUBE_VIDEO_PATTERN = re.compile(
-    r"^(https?://)?((www|m)\.)?(youtube\.com/(watch\?.*v=|shorts/|embed/)|youtu\.be/)([\w-]{11})([^\s]*)$"
+    r"^(https?://)?((www|m)\.)?(youtube\.com/(watch\?.*v=|live/|shorts/|embed/)|youtu\.be/)([\w-]{11})([^\s]*)$"
 )
 
 YOUTUBE_PLAYLIST_PATTERN = re.compile(
@@ -30,7 +30,7 @@ def check_ffmpeg() -> bool:
 
 
 def extract_video_info(url: str, cookies_from_browser: str | None = None, cookies_file: str | None = None) -> dict[str, Any]:
-    ydl_opts = {
+    ydl_opts: dict[str, Any] = {
         "quiet": True,
         "no_warnings": True,
         "extract_flat": False,
@@ -45,6 +45,11 @@ def extract_video_info(url: str, cookies_from_browser: str | None = None, cookie
         info = ydl.extract_info(url, download=False)
         if not info:
             raise ValueError("No video metadata returned by yt-dlp")
+
+        if info.get("live_status") == "is_upcoming" or info.get("is_upcoming"):
+            raise ValueError("Livestream has not started yet")
+
+        is_live = bool(info.get("is_live") or info.get("live_status") == "is_live")
 
         formats = info.get("formats") or []
         qualities_set: set[int] = set()
@@ -61,12 +66,13 @@ def extract_video_info(url: str, cookies_from_browser: str | None = None, cookie
             "duration_s": int(info.get("duration") or 0),
             "thumbnail": info.get("thumbnail") or "",
             "available_qualities": available_qualities,
+            "is_live": is_live,
         }
 
 
 # ponytail: extract_flat=True fetches manifest without per-item downloads; upgrade to paginated batches if playlist length > 1000
 def extract_playlist_info(url: str, cookies_from_browser: str | None = None, cookies_file: str | None = None) -> dict[str, Any]:
-    ydl_opts = {
+    ydl_opts: dict[str, Any] = {
         "quiet": True,
         "no_warnings": True,
         "extract_flat": True,

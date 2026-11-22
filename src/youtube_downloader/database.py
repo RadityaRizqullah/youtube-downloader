@@ -24,15 +24,27 @@ def init_db():
     Base.metadata.create_all(bind=engine)
     # ponytail: lightweight column migration for sqlite; upgrade to alembic when schema changes proliferate
     with engine.connect() as conn:
-        for col, default_val in [("default_audio_format", "'mp3'"), ("default_audio_quality", "'best'"), ("cookies_from_browser", "NULL"), ("cookies_file", "NULL")]:
+        for col, col_type, default_val in [
+            ("default_audio_format", "VARCHAR", "'mp3'"),
+            ("default_audio_quality", "VARCHAR", "'best'"),
+            ("cookies_from_browser", "VARCHAR", "NULL"),
+            ("cookies_file", "TEXT", "NULL"),
+            ("max_livestream_duration_s", "INTEGER", "14400"),
+            ("max_livestream_concurrency", "INTEGER", "1"),
+        ]:
             try:
-                conn.execute(text(f"ALTER TABLE settings ADD COLUMN {col} VARCHAR DEFAULT {default_val}"))
+                conn.execute(text(f"ALTER TABLE settings ADD COLUMN {col} {col_type} DEFAULT {default_val}"))
                 conn.commit()
             except Exception:
                 pass
-        for col in ["start_time_s", "end_time_s"]:
+        for col, col_type, default_val in [
+            ("start_time_s", "INTEGER", "NULL"),
+            ("end_time_s", "INTEGER", "NULL"),
+            ("is_livestream", "BOOLEAN", "0"),
+            ("max_duration_s", "INTEGER", "NULL"),
+        ]:
             try:
-                conn.execute(text(f"ALTER TABLE download_jobs ADD COLUMN {col} INTEGER"))
+                conn.execute(text(f"ALTER TABLE download_jobs ADD COLUMN {col} {col_type} DEFAULT {default_val}"))
                 conn.commit()
             except Exception:
                 pass

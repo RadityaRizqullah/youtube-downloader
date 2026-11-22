@@ -1,5 +1,5 @@
 const YOUTUBE_VIDEO_REGEX =
-  /^(https?:\/\/)?((www|m)\.)?(youtube\.com\/(watch\?.*v=|shorts\/|embed\/)|youtu\.be\/)([\w-]{11})([^\s]*)$/
+  /^(https?:\/\/)?((www|m)\.)?(youtube\.com\/(watch\?.*v=|live\/|shorts\/|embed\/)|youtu\.be\/)([\w-]{11})([^\s]*)$/
 
 const YOUTUBE_PLAYLIST_REGEX =
   /^(https?:\/\/)?((www|m)\.)?youtube\.com\/playlist\?([^\s]*&)?list=([\w-]+)([^\s]*)$/
@@ -68,6 +68,13 @@ export function formatDuration(seconds: number): string {
   const secs = seconds % 60
   const pad = (n: number) => n.toString().padStart(2, '0')
   return `${pad(mins)}:${pad(secs)}`
+}
+
+export function formatBytes(bytes: number): string {
+  if (bytes <= 0) return '0 B'
+  const units = ['B', 'KB', 'MB', 'GB', 'TB']
+  const i = Math.floor(Math.log(bytes) / Math.log(1024))
+  return `${(bytes / Math.pow(1024, i)).toFixed(1)} ${units[i]}`
 }
 
 export interface BatchUrlEntry {

@@ -3,6 +3,11 @@ from typing import Optional
 from pydantic import BaseModel, ConfigDict
 
 
+class ProgressMetrics(BaseModel):
+    bytes_downloaded: Optional[int] = None
+    elapsed_s: Optional[int] = None
+
+
 class HealthResponse(BaseModel):
     ffmpeg: bool
     version: str = "0.1.0"
@@ -15,6 +20,7 @@ class VideoMetadata(BaseModel):
     duration_s: int
     thumbnail: str
     available_qualities: list[str] = []
+    is_live: bool = False
 
 
 class PlaylistMetadata(BaseModel):
@@ -37,6 +43,8 @@ class DownloadJobCreate(BaseModel):
     audio_only: bool = False
     start_time_s: Optional[int] = None
     end_time_s: Optional[int] = None
+    is_livestream: bool = False
+    max_duration_s: Optional[int] = None
 
 
 class DownloadJobRead(BaseModel):
@@ -53,6 +61,8 @@ class DownloadJobRead(BaseModel):
     audio_only: bool
     start_time_s: Optional[int] = None
     end_time_s: Optional[int] = None
+    is_livestream: bool = False
+    max_duration_s: Optional[int] = None
     state: str
     progress: float
     error: Optional[str] = None
@@ -67,6 +77,7 @@ class JobUpdateMessage(BaseModel):
     progress: float
     error: Optional[str] = None
     output_path: Optional[str] = None
+    metrics: Optional[ProgressMetrics] = None
 
 
 class BatchDownloadRequest(BaseModel):
@@ -132,6 +143,8 @@ class SettingsRead(BaseModel):
     default_audio_quality: str = "best"
     cookies_from_browser: Optional[str] = None
     cookies_file: Optional[str] = None
+    max_livestream_duration_s: int = 14400
+    max_livestream_concurrency: int = 1
 
 
 class SettingsUpdate(BaseModel):
@@ -144,4 +157,6 @@ class SettingsUpdate(BaseModel):
     default_audio_quality: Optional[str] = None
     cookies_from_browser: Optional[str] = None
     cookies_file: Optional[str] = None
+    max_livestream_duration_s: Optional[int] = None
+    max_livestream_concurrency: Optional[int] = None
 

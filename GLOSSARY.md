@@ -2,9 +2,15 @@
 
 ## DownloadJob
 
-A single unit of work: download one video or ClipSegment at one quality/format combination to the configured output folder. Every DownloadJob is independently trackable, cancellable, and retryable.
+A single unit of work: download one video, ClipSegment, or LivestreamCapture at one quality/format combination to the configured output folder. Every DownloadJob is independently trackable, cancellable, and retryable.
 
 **Avoid:** "task", "item", "download" (too generic).
+
+---
+
+## LivestreamCapture
+
+A DownloadJob capturing an active YouTube livestream. Captures from earliest available DVR point through live head until stream end, duration cap, or user cancellation. Runs in dedicated execution pool separate from standard DownloadQueue.
 
 ---
 
@@ -59,11 +65,11 @@ The lifecycle state of a DownloadJob:
 
 - `PENDING` — queued, not yet started
 - `FETCHING` — fetching VideoMetadata (pre-queue preview step)
-- `DOWNLOADING` — yt-dlp subprocess active, progress streaming
+- `DOWNLOADING` — yt-dlp subprocess active, progress streaming (indeterminate elapsed time + bytes for LivestreamCapture)
 - `MERGING` — FFmpeg merging video+audio streams (post-download step)
 - `DONE` — file written to output folder successfully
 - `FAILED` — terminal error; error message stored, retry available
-- `CANCELLED` — user-cancelled before or during download
+- `CANCELLED` — user-cancelled before or during download. For LivestreamCapture, partial recording up to cancellation point is saved and `output_path` is populated.
 
 ---
 
@@ -75,7 +81,7 @@ The filesystem path where completed DownloadJob files are written. User-configur
 
 ## Settings
 
-Persistent app configuration stored in SQLite. Four fields: OutputFolder, max concurrency, filename template, default FormatSelection.
+Persistent app configuration stored in SQLite. Fields: OutputFolder, max concurrency, filename template, default FormatSelection, browser cookies configuration, and livestream settings (`max_livestream_duration_s`, `max_livestream_concurrency`).
 
 ---
 

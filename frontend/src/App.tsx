@@ -32,6 +32,7 @@ interface VideoMetadata {
   duration_s: number
   thumbnail: string
   available_qualities?: string[]
+  is_live?: boolean
 }
 
 interface PlaylistMetadata {
@@ -84,6 +85,8 @@ export default function App() {
   const [settingsAudioBitrate, setSettingsAudioBitrate] = useState('best')
   const [cookiesFromBrowser, setCookiesFromBrowser] = useState('')
   const [cookiesFile, setCookiesFile] = useState('')
+  const [maxLivestreamDuration, setMaxLivestreamDuration] = useState(14400)
+  const [maxLivestreamConcurrency, setMaxLivestreamConcurrency] = useState(1)
   const [isSettingsSaving, setIsSettingsSaving] = useState(false)
   const [settingsSuccessMsg, setSettingsSuccessMsg] = useState('')
   const [settingsErrorMsg, setSettingsErrorMsg] = useState('')
@@ -162,6 +165,12 @@ export default function App() {
           }
           setCookiesFromBrowser(data.cookies_from_browser ?? '')
           setCookiesFile(data.cookies_file ?? '')
+          if (typeof data.max_livestream_duration_s === 'number') {
+            setMaxLivestreamDuration(data.max_livestream_duration_s)
+          }
+          if (typeof data.max_livestream_concurrency === 'number') {
+            setMaxLivestreamConcurrency(data.max_livestream_concurrency)
+          }
         }
       })
       .catch(() => {})
@@ -195,6 +204,7 @@ export default function App() {
                   progress: update.progress,
                   error: update.error,
                   output_path: update.output_path ?? j.output_path,
+                  metrics: update.metrics ?? j.metrics,
                 }
               : j
           )
@@ -450,6 +460,7 @@ export default function App() {
         format: chosenFormat,
         quality: chosenQuality,
         audio_only: audioOnly,
+        is_livestream: metadata.is_live || false,
       }
       if (clipEnabled) {
         payload.start_time_s = clipStartSec
@@ -748,6 +759,8 @@ export default function App() {
         default_audio_quality: settingsAudioBitrate,
         cookies_from_browser: cookiesFromBrowser || null,
         cookies_file: cookiesFile || null,
+        max_livestream_duration_s: maxLivestreamDuration,
+        max_livestream_concurrency: maxLivestreamConcurrency,
       }
 
       const res = await fetch('/api/settings', {
@@ -1963,6 +1976,93 @@ export default function App() {
                 />
                 <p className="mt-1.5 text-xs text-slate-500">
                   Export from Chrome/Firefox using the <span className="text-slate-400">Get cookies.txt LOCALLY</span> extension, then paste the file path here.
+                </p>
+              </div>
+            </div>
+
+            {/* Livestream Capture Limits */}
+            <div className="space-y-3 pt-2 border-t border-slate-700/60">
+              <h3 className="text-xs font-semibold text-slate-300">Livestream Capture Limits</h3>
+
+              <div className="space-y-1.5">
+                <div className="flex justify-between items-center">
+                  <label htmlFor="settings-livestream-duration" className="block text-xs font-medium text-slate-300">
+                    Max Duration (seconds)
+                  </label>
+                  <span className="text-xs font-mono text-rose-400 font-semibold">{maxLivestreamDuration}s</span>
+                </div>
+                <div className="flex items-center gap-3">
+                  <input
+                    id="settings-livestream-duration"
+                    type="range"
+                    min="1800"
+                    max="21600"
+                    step="1800"
+                    value={maxLivestreamDuration}
+                    onChange={(e) => {
+                      setMaxLivestreamDuration(Number(e.target.value))
+                      setSettingsSuccessMsg('')
+                      setSettingsErrorMsg('')
+                    }}
+                    className="flex-1 accent-rose-500 cursor-pointer"
+                  />
+                  <input
+                    type="number"
+                    min="1800"
+                    max="21600"
+                    step="1800"
+                    value={maxLivestreamDuration}
+                    onChange={(e) => {
+                      const val = Math.max(1800, Math.min(21600, Number(e.target.value) || 14400))
+                      setMaxLivestreamDuration(val)
+                      setSettingsSuccessMsg('')
+                      setSettingsErrorMsg('')
+                    }}
+                    className="w-20 bg-slate-900 border border-slate-700 rounded-lg px-2 py-1 text-xs text-slate-100 text-center focus:outline-none focus:ring-2 focus:ring-rose-500/50 font-mono"
+                  />
+                </div>
+                <p className="text-[11px] text-slate-400">
+                  Recording stops after this duration (default 4 hours). Range: 30 minutes to 6 hours.
+                </p>
+              </div>
+
+              <div className="space-y-1.5">
+                <div className="flex justify-between items-center">
+                  <label htmlFor="settings-livestream-concurrency" className="block text-xs font-medium text-slate-300">
+                    Max Concurrent Livestreams
+                  </label>
+                  <span className="text-xs font-mono text-rose-400 font-semibold">{maxLivestreamConcurrency}</span>
+                </div>
+                <div className="flex items-center gap-3">
+                  <input
+                    id="settings-livestream-concurrency"
+                    type="range"
+                    min="1"
+                    max="3"
+                    value={maxLivestreamConcurrency}
+                    onChange={(e) => {
+                      setMaxLivestreamConcurrency(Number(e.target.value))
+                      setSettingsSuccessMsg('')
+                      setSettingsErrorMsg('')
+                    }}
+                    className="flex-1 accent-rose-500 cursor-pointer"
+                  />
+                  <input
+                    type="number"
+                    min="1"
+                    max="3"
+                    value={maxLivestreamConcurrency}
+                    onChange={(e) => {
+                      const val = Math.max(1, Math.min(3, Number(e.target.value) || 1))
+                      setMaxLivestreamConcurrency(val)
+                      setSettingsSuccessMsg('')
+                      setSettingsErrorMsg('')
+                    }}
+                    className="w-16 bg-slate-900 border border-slate-700 rounded-lg px-2 py-1 text-xs text-slate-100 text-center focus:outline-none focus:ring-2 focus:ring-rose-500/50 font-mono"
+                  />
+                </div>
+                <p className="text-[11px] text-slate-400">
+                  Number of livestream captures allowed at once (separate from standard download queue).
                 </p>
               </div>
             </div>

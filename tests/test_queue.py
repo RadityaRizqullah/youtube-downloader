@@ -424,5 +424,74 @@ async def test_dynamic_concurrency_update(test_db):
         await asyncio.gather(t0, t1)
 
 
+@pytest.mark.asyncio
+async def test_livestream_worker_isolation(test_db):
+    db = test_db()
+    settings = db.query(Settings).first()
+    if settings:
+        settings.max_concurrency = 1
+        settings.max_livestream_concurrency = 1
+        db.commit()
+
+    j_std1 = DownloadJob(id="std-1", url="http://yt/std1", is_livestream=False, state=JobState.PENDING.value)
+    j_std2 = DownloadJob(id="std-2", url="http://yt/std2", is_livestream=False, state=JobState.PENDING.value)
+    j_live1 = DownloadJob(id="live-1", url="http://yt/live1", is_livestream=True, state=JobState.PENDING.value)
+    j_live2 = DownloadJob(id="live-2", url="http://yt/live2", is_livestream=True, state=JobState.PENDING.value)
+    db.add_all([j_std1, j_std2, j_live1, j_live2])
+    db.commit()
+    db.close()
+
+    started = {
+        "std-1": asyncio.Event(),
+        "std-2": asyncio.Event(),
+        "live-1": asyncio.Event(),
+        "live-2": asyncio.Event(),
+    }
+    releases = {
+        "std-1": threading.Event(),
+        "std-2": threading.Event(),
+        "live-1": threading.Event(),
+        "live-2": threading.Event(),
+    }
+
+    def fake_worker(job_id: str, loop, cancel_event=None):
+        loop.call_soon_threadsafe(started[job_id].set)
+        releases[job_id].wait(timeout=5)
+
+    qm = DownloadQueue(session_factory=test_db, max_concurrency=1)
+    qm.max_livestream_concurrency = 1
+
+    with patch("youtube_downloader.queue.run_download_job", side_effect=fake_worker):
+        # Enqueue std-1, std-2, live-1, live-2
+        await qm.enqueue("std-1")
+        await qm.enqueue("std-2")
+        await qm.enqueue("live-1")
+        await qm.enqueue("live-2")
+
+        # std-1 and live-1 should run concurrently!
+        await asyncio.wait_for(started["std-1"].wait(), timeout=2.0)
+        await asyncio.wait_for(started["live-1"].wait(), timeout=2.0)
+
+        await asyncio.sleep(0.05)
+        # std-2 waiting behind std-1
+        assert not started["std-2"].is_set()
+        # live-2 waiting behind live-1
+        assert not started["live-2"].is_set()
+
+        # Release std-1 -> std-2 starts, live-2 still waiting
+        releases["std-1"].set()
+        await asyncio.wait_for(started["std-2"].wait(), timeout=2.0)
+        assert not started["live-2"].is_set()
+
+        # Release live-1 -> live-2 starts
+        releases["live-1"].set()
+        await asyncio.wait_for(started["live-2"].wait(), timeout=2.0)
+
+        releases["std-2"].set()
+        releases["live-2"].set()
+        await qm.join()
+
+
+
 
 
