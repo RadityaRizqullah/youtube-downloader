@@ -52,3 +52,9 @@ def test_extract_spotify_track_info_subprocess_failure():
         mock_run.return_value = MagicMock(returncode=1, stdout="", stderr="Error: Track not found")
         with pytest.raises(ValueError, match="SpotDL failed to fetch metadata"):
             extract_spotify_track_info("https://open.spotify.com/track/4cOdK2wGLETKBW3PvgPWqT")
+
+
+def test_extract_spotify_track_binary_not_found():
+    with patch("youtube_downloader.spotify.subprocess.run", side_effect=FileNotFoundError):
+        with pytest.raises(ValueError, match="SpotDL binary not found"):
+            extract_spotify_track_info("https://open.spotify.com/track/4cOdK2wGLETKBW3PvgPWqT")

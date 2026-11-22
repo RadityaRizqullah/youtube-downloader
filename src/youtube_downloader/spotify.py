@@ -14,34 +14,63 @@ SPOTIFY_TRACK_PATTERN = re.compile(
     r"^(https?://open\.spotify\.com/(intl-[a-z]{2}/)?track/|spotify:track:)([a-zA-Z0-9]{22})(\?.*)?$"
 )
 
+SUPPORTED_SPOTIFY_FORMATS = ("mp3", "flac", "m4a", "opus", "wav")
+SUPPORTED_SPOTIFY_BITRATES = ("320k", "256k", "192k", "128k")
+
 
 def is_valid_spotify_track_url(url: str) -> bool:
     return bool(SPOTIFY_TRACK_PATTERN.match(url.strip()))
 
 
 def get_spotdl_binary() -> str:
-    found = shutil.which("spotdl")
-    if found:
-        return found
     local_bin = Path.home() / ".local" / "bin" / ("spotdl.exe" if sys.platform == "win32" else "spotdl")
     if local_bin.is_file():
         return str(local_bin)
+    found = shutil.which("spotdl")
+    if found:
+        return found
     return "spotdl"
 
 
+def kill_process_tree(proc: subprocess.Popen) -> None:
+    try:
+        if sys.platform == "win32":
+            subprocess.run(
+                ["taskkill", "/F", "/T", "/PID", str(proc.pid)],
+                check=False,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+            )
+        else:
+            proc.terminate()
+            try:
+                proc.wait(timeout=2)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+    except Exception:
+        try:
+            proc.kill()
+        except Exception:
+            pass
+
+
 # ponytail: save to stdout parse JSON directly; upgrade to cached tokenized spotipy client if rate limits hit
-def extract_spotify_track_info(url: str) -> dict[str, Any]:
+def extract_spotify_track_metadata(url: str) -> dict[str, Any]:
     if not is_valid_spotify_track_url(url):
         raise ValueError("Invalid Spotify track URL format")
 
     cmd = [get_spotdl_binary(), "save", url, "--save-file", "-"]
-    res = subprocess.run(
-        cmd,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-        text=True,
-        check=False,
-    )
+    try:
+        res = subprocess.run(
+            cmd,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            check=False,
+        )
+    except FileNotFoundError:
+        raise ValueError("SpotDL binary not found. Please install SpotDL via uv tool install spotdl.")
+
     if res.returncode != 0:
         raise ValueError(f"SpotDL failed to fetch metadata: {res.stderr.strip() or 'Unknown error'}")
 
@@ -71,6 +100,9 @@ def extract_spotify_track_info(url: str) -> dict[str, Any]:
     }
 
 
+extract_spotify_track_info = extract_spotify_track_metadata
+
+
 # ponytail: CLI subprocess wrapper with stdout regex; upgrade to spotdl daemon if process spawning latency is high
 def download_spotify_track(
     job: Any,
@@ -78,9 +110,9 @@ def download_spotify_track(
     loop: asyncio.AbstractEventLoop,
     cancel_event: threading.Event | None = None,
     db: Any = None,
-) -> str | None:
-    fmt = job.format if job.format in ("mp3", "flac", "m4a", "opus", "wav") else "mp3"
-    bitrate = job.quality if job.quality in ("320k", "256k", "192k", "128k") else "320k"
+) -> str:
+    fmt = job.format if job.format in SUPPORTED_SPOTIFY_FORMATS else "mp3"
+    bitrate = job.quality if job.quality in SUPPORTED_SPOTIFY_BITRATES else "320k"
 
     output_tmpl = str(out_dir / "{artist} - {title}.{output-ext}")
     cmd = [
@@ -91,19 +123,24 @@ def download_spotify_track(
         output_tmpl,
         "--format",
         fmt,
-        "--bitrate",
-        bitrate,
-        "--simple-tui",
     ]
+    # Only supply --bitrate for lossy formats (mp3, m4a, opus)
+    if fmt in ("mp3", "m4a", "opus"):
+        cmd.extend(["--bitrate", bitrate])
+
+    cmd.append("--simple-tui")
 
     before_files = set(out_dir.glob(f"*.{fmt}")) if out_dir.exists() else set()
 
-    proc = subprocess.Popen(
-        cmd,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.STDOUT,
-        text=True,
-    )
+    try:
+        proc = subprocess.Popen(
+            cmd,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            text=True,
+        )
+    except FileNotFoundError:
+        raise RuntimeError("SpotDL executable not found. Ensure SpotDL is installed via uv tool install spotdl.")
 
     stage_progress = {
         "Searching for song": 15.0,
@@ -118,11 +155,7 @@ def download_spotify_track(
     if proc.stdout:
         for line in proc.stdout:
             if cancel_event and cancel_event.is_set():
-                proc.terminate()
-                try:
-                    proc.wait(timeout=3)
-                except subprocess.TimeoutExpired:
-                    proc.kill()
+                kill_process_tree(proc)
                 from youtube_downloader.downloader import DownloadCancelled
                 raise DownloadCancelled("Job cancelled by user")
 
@@ -152,17 +185,16 @@ def download_spotify_track(
     if ret != 0:
         raise RuntimeError(f"SpotDL subprocess exited with code {ret}")
 
-    # Find the output file
+    # Find the newly created output file
     after_files = set(out_dir.glob(f"*.{fmt}")) if out_dir.exists() else set()
     new_files = after_files - before_files
     if new_files:
         return str(max(new_files, key=lambda p: p.stat().st_mtime))
 
-    # Fallback to checking title match
+    # Match by title among existing files
     clean_title = re.sub(r'[^\w\s-]', '', job.title or '').strip().lower()
     for p in after_files:
         if clean_title and clean_title in p.stem.lower():
             return str(p)
 
-    return str(next(iter(after_files))) if after_files else None
-
+    raise RuntimeError(f"Downloaded Spotify track file (*.{fmt}) not found in {out_dir}")

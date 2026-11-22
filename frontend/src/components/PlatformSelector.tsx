@@ -1,5 +1,5 @@
 import type { PlatformId } from '../types'
-import { Music, Radio } from 'lucide-react'
+import { Music } from 'lucide-react'
 
 // Custom sleek YouTube Icon
 function YouTubeIcon({ className = 'w-4 h-4' }: { className?: string }) {
@@ -44,15 +44,6 @@ export function PlatformSelector({ activePlatform, onSelectPlatform }: PlatformS
       accentColor: 'from-emerald-500/20 to-amber-500/10',
       activeText: 'text-amber-300',
     },
-    {
-      id: 'soundcloud' as PlatformId,
-      name: 'SoundCloud',
-      badge: 'Soon',
-      tagline: 'Direct Stream Audio',
-      icon: Radio,
-      accentColor: 'from-amber-600/20 to-zinc-800/20',
-      activeText: 'text-zinc-400',
-    },
   ]
 
   return (
@@ -64,7 +55,7 @@ export function PlatformSelector({ activePlatform, onSelectPlatform }: PlatformS
         </span>
       </div>
 
-      <div className="grid grid-cols-3 gap-2.5 p-1.5 bg-zinc-950/70 border border-zinc-800/80 rounded-2xl">
+      <div className="grid grid-cols-2 gap-2.5 p-1.5 bg-zinc-950/70 border border-zinc-800/80 rounded-2xl">
         {platforms.map((p) => {
           const isActive = activePlatform === p.id
           const Icon = p.icon

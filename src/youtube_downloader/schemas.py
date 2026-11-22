@@ -31,7 +31,7 @@ class PlaylistMetadata(BaseModel):
     videos: list[VideoMetadata] = []
 
 
-class SpotifyTrackMetadata(BaseModel):
+class TrackMetadata(BaseModel):
     url: str
     title: str
     artist: str
@@ -40,6 +40,9 @@ class SpotifyTrackMetadata(BaseModel):
     cover_url: str
     release_year: int
     track_number: Optional[int] = None
+
+
+SpotifyTrackMetadata = TrackMetadata
 
 
 

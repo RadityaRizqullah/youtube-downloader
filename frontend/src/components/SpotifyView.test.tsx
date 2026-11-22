@@ -10,7 +10,7 @@ describe('SpotifyView Component', () => {
   it('displays inline validation error for invalid Spotify URL', async () => {
     render(<SpotifyView />)
 
-    const input = screen.getByLabelText(/Spotify Track \/ Album \/ Playlist URL/i)
+    const input = screen.getByLabelText(/Spotify Track URL/i)
     const inspectBtn = screen.getByRole('button', { name: /Inspect/i })
 
     fireEvent.change(input, { target: { value: 'https://youtube.com/watch?v=123' } })
@@ -38,7 +38,7 @@ describe('SpotifyView Component', () => {
 
     render(<SpotifyView />)
 
-    const input = screen.getByLabelText(/Spotify Track \/ Album \/ Playlist URL/i)
+    const input = screen.getByLabelText(/Spotify Track URL/i)
     fireEvent.change(input, {
       target: { value: 'https://open.spotify.com/track/4cOdK2wGLETKBW3PvgPWqT' },
     })
@@ -83,7 +83,7 @@ describe('SpotifyView Component', () => {
 
     render(<SpotifyView onQueueSpotifyJob={onQueueMock} />)
 
-    const input = screen.getByLabelText(/Spotify Track \/ Album \/ Playlist URL/i)
+    const input = screen.getByLabelText(/Spotify Track URL/i)
     fireEvent.change(input, {
       target: { value: 'https://open.spotify.com/track/4cOdK2wGLETKBW3PvgPWqT' },
     })

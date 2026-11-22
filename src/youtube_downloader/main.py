@@ -19,7 +19,9 @@ from youtube_downloader.extractor import (
     is_valid_youtube_url,
 )
 from youtube_downloader.spotify import (
+    SUPPORTED_SPOTIFY_FORMATS,
     extract_spotify_track_info,
+    extract_spotify_track_metadata,
     is_valid_spotify_track_url,
 )
 from youtube_downloader.models import DownloadJob, JobState, Settings
@@ -38,6 +40,7 @@ from youtube_downloader.schemas import (
     SettingsRead,
     SettingsUpdate,
     SpotifyTrackMetadata,
+    TrackMetadata,
     VideoMetadata,
     VideoSelection,
 )
@@ -239,15 +242,15 @@ async def get_info(
 
 
 
-@app.get("/api/spotify/info", response_model=SpotifyTrackMetadata)
-async def get_spotify_info(url: str = Query(..., description="Spotify track URL")):
+@app.get("/api/spotify/info", response_model=TrackMetadata)
+async def get_spotify_track_metadata_endpoint(url: str = Query(..., description="Spotify track URL")):
     if not is_valid_spotify_track_url(url):
         raise HTTPException(status_code=400, detail="Invalid Spotify URL format. Only Spotify track URLs are supported.")
     try:
         data = await asyncio.to_thread(extract_spotify_track_info, url)
-        return SpotifyTrackMetadata(**data)
+        return TrackMetadata(**data)
     except Exception as exc:
-        raise HTTPException(status_code=400, detail=f"Failed to extract Spotify info: {exc}")
+        raise HTTPException(status_code=400, detail=f"Failed to extract Spotify metadata: {exc}")
 
 
 @app.post("/api/jobs", response_model=DownloadJobRead, status_code=status.HTTP_201_CREATED)
@@ -261,7 +264,7 @@ async def create_job(payload: DownloadJobCreate, db: Session = Depends(get_db)):
     format_choice = payload.format
     if is_spot:
         audio_only = True
-        if format_choice not in ("mp3", "flac", "m4a", "opus", "wav"):
+        if format_choice not in SUPPORTED_SPOTIFY_FORMATS:
             format_choice = "mp3"
 
     if payload.start_time_s is not None or payload.end_time_s is not None:

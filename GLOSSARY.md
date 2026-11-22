@@ -89,7 +89,7 @@ The filesystem path where completed DownloadJob files are written. User-configur
 
 ## Settings
 
-Persistent app configuration stored in SQLite. Fields: OutputFolder, max concurrency, filename template, default FormatSelection, browser cookies configuration, livestream settings (`max_livestream_duration_s`, `max_livestream_concurrency`), and Spotify configuration (`spotify_client_id`, `spotify_client_secret`).
+Persistent app configuration stored in SQLite. Fields: OutputFolder, max concurrency, filename template, default FormatSelection, browser cookies configuration, and livestream settings (`max_livestream_duration_s`, `max_livestream_concurrency`).
 
 ---
 

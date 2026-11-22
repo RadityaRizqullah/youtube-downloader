@@ -284,8 +284,8 @@ def run_download_job(
         )
 
         if is_valid_spotify_track_url(job.url):
-            out_file = download_spotify_track(job, out_dir, loop, cancel_event, db)
-            job.output_path = out_file
+            spotify_out_file = download_spotify_track(job, out_dir, loop, cancel_event, db)
+            job.output_path = spotify_out_file
             job.state = JobState.DONE.value
             job.progress = 100.0
             db.commit()
@@ -488,7 +488,7 @@ def run_download_job(
             if not job.thumbnail:
                 job.thumbnail = info.get("thumbnail")
 
-            out_file = None
+            out_file: str | None = None
             if final_path:
                 out_file = final_path[-1]
             elif "_filename" in info:

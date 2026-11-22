@@ -1,4 +1,4 @@
-export type PlatformId = 'youtube' | 'spotify' | 'soundcloud'
+export type PlatformId = 'youtube' | 'spotify'
 
 export interface PlatformConfig {
   id: PlatformId
@@ -27,7 +27,7 @@ export interface PlaylistMetadata {
   videos: VideoMetadata[]
 }
 
-export interface SpotifyTrackMetadata {
+export interface TrackMetadata {
   url: string
   title: string
   artist: string
@@ -37,3 +37,5 @@ export interface SpotifyTrackMetadata {
   release_year: number
   track_number?: number
 }
+
+export type SpotifyTrackMetadata = TrackMetadata

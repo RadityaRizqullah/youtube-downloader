@@ -6,12 +6,11 @@ import {
   Download,
   Eye,
   FileAudio,
-  FolderTree,
   Loader2,
   Sliders,
 } from 'lucide-react'
 import { formatDuration, isValidSpotifyTrackUrl } from '../utils'
-import type { SpotifyTrackMetadata } from '../types'
+import type { TrackMetadata } from '../types'
 
 interface SpotifyViewProps {
   onQueueSpotifyJob?: (jobData: {
@@ -32,21 +31,19 @@ export function SpotifyView({ onQueueSpotifyJob }: SpotifyViewProps) {
   const [extractError, setExtractError] = useState('')
   const [isInspecting, setIsInspecting] = useState(false)
   const [isQueueing, setIsQueueing] = useState(false)
-  const [audioFormat, setAudioFormat] = useState('mp3-320')
-  const [embedLyrics, setEmbedLyrics] = useState(true)
-  const [embedId3Tags, setEmbedId3Tags] = useState(true)
-  const [organizeFolders, setOrganizeFolders] = useState(true)
-  const [previewTrack, setPreviewTrack] = useState<SpotifyTrackMetadata | null>(null)
+  const [format, setFormat] = useState('mp3')
+  const [quality, setQuality] = useState('320k')
+  const [previewTrack, setPreviewTrack] = useState<TrackMetadata | null>(null)
   const [queueNotice, setQueueNotice] = useState('')
 
   const handlePreview = async () => {
     const trimmed = spotifyUrl.trim()
     if (!trimmed) {
-      setUrlError('Spotify URL is required')
+      setUrlError('Spotify track URL is required')
       return
     }
     if (!isValidSpotifyTrackUrl(trimmed)) {
-      setUrlError('Invalid Spotify track URL. Please enter a link like https://open.spotify.com/track/...')
+      setUrlError('Invalid Spotify track URL. Please enter a track link (e.g., https://open.spotify.com/track/...)')
       return
     }
     setUrlError('')
@@ -60,7 +57,7 @@ export function SpotifyView({ onQueueSpotifyJob }: SpotifyViewProps) {
         const errData = await res.json().catch(() => ({}))
         throw new Error(errData.detail || 'Failed to fetch Spotify track metadata')
       }
-      const data: SpotifyTrackMetadata = await res.json()
+      const data: TrackMetadata = await res.json()
       setPreviewTrack(data)
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Error fetching track info'
@@ -75,20 +72,7 @@ export function SpotifyView({ onQueueSpotifyJob }: SpotifyViewProps) {
     setIsQueueing(true)
     setExtractError('')
 
-    const format =
-      audioFormat === 'flac'
-        ? 'flac'
-        : audioFormat === 'wav'
-        ? 'wav'
-        : audioFormat === 'aac-256'
-        ? 'm4a'
-        : 'mp3'
-    const quality =
-      audioFormat === 'flac' || audioFormat === 'wav'
-        ? 'best'
-        : audioFormat === 'aac-256'
-        ? '256k'
-        : '320k'
+    const chosenQuality = format === 'flac' || format === 'wav' ? 'best' : quality
 
     try {
       if (onQueueSpotifyJob) {
@@ -99,12 +83,12 @@ export function SpotifyView({ onQueueSpotifyJob }: SpotifyViewProps) {
           duration_s: previewTrack.duration_s,
           thumbnail: previewTrack.cover_url,
           format,
-          quality,
+          quality: chosenQuality,
           audio_only: true,
         })
       }
       setQueueNotice(
-        `Spotify engine: "${previewTrack.title}" queued for ${quality === 'best' ? 'lossless' : quality} extraction.`
+        `Spotify engine: "${previewTrack.title}" queued for download (${format.toUpperCase()} • ${chosenQuality}).`
       )
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Failed to queue download'
@@ -119,14 +103,14 @@ export function SpotifyView({ onQueueSpotifyJob }: SpotifyViewProps) {
       {/* URL Input Form */}
       <div className="bg-zinc-900/90 border border-amber-500/20 rounded-2xl p-5 shadow-xl space-y-4">
         <label htmlFor="spotify-url" className="block text-sm font-medium text-zinc-200">
-          Spotify Track / Album / Playlist URL
+          Spotify Track URL
         </label>
         <div className="flex gap-2">
           <div className="relative flex-1">
             <input
               id="spotify-url"
               type="text"
-              placeholder="Paste Spotify track, album, or playlist link (e.g., https://open.spotify.com/track/...)"
+              placeholder="Paste Spotify track link (e.g., https://open.spotify.com/track/...)"
               value={spotifyUrl}
               onChange={(e) => {
                 setSpotifyUrl(e.target.value)
@@ -168,66 +152,50 @@ export function SpotifyView({ onQueueSpotifyJob }: SpotifyViewProps) {
           </div>
         )}
 
-        {/* Audio Quality & Output Settings */}
+        {/* Audio Format & Quality Selection */}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-zinc-800/80">
           <div>
-            <label className="block text-xs font-medium text-zinc-300 mb-1 flex items-center gap-1.5">
+            <label htmlFor="spotify-format" className="block text-xs font-medium text-zinc-300 mb-1 flex items-center gap-1.5">
               <FileAudio className="w-3.5 h-3.5 text-amber-400" />
-              Extraction Profile
+              Audio Format
             </label>
             <select
-              value={audioFormat}
-              onChange={(e) => setAudioFormat(e.target.value)}
+              id="spotify-format"
+              value={format}
+              onChange={(e) => setFormat(e.target.value)}
               className="w-full bg-zinc-950 border border-zinc-800 rounded-lg px-2.5 py-2 text-xs text-zinc-200 focus:outline-none focus:border-amber-500 focus:ring-1 focus:ring-amber-500/40"
             >
-              <option value="mp3-320">MP3 • 320 kbps (High Fidelity)</option>
-              <option value="flac">FLAC • Lossless (24-bit / 48kHz)</option>
-              <option value="aac-256">AAC • 256 kbps (iTunes Standard)</option>
-              <option value="wav">WAV • Uncompressed PCM</option>
+              <option value="mp3">MP3</option>
+              <option value="flac">FLAC (Lossless)</option>
+              <option value="m4a">M4A (AAC)</option>
+              <option value="opus">Opus</option>
+              <option value="wav">WAV (Uncompressed)</option>
             </select>
           </div>
 
           <div>
-            <label className="block text-xs font-medium text-zinc-300 mb-1 flex items-center gap-1.5">
+            <label htmlFor="spotify-quality" className="block text-xs font-medium text-zinc-300 mb-1 flex items-center gap-1.5">
               <Sliders className="w-3.5 h-3.5 text-amber-400" />
-              ID3 & Audio Metadata
+              Bitrate Quality
             </label>
-            <div className="flex flex-wrap gap-2 pt-0.5">
-              <button
-                type="button"
-                onClick={() => setEmbedId3Tags(!embedId3Tags)}
-                className={`text-[11px] px-2.5 py-1.5 rounded-lg border transition cursor-pointer ${
-                  embedId3Tags
-                    ? 'bg-amber-500/15 text-amber-300 border-amber-500/40'
-                    : 'bg-zinc-950 text-zinc-500 border-zinc-800'
-                }`}
-              >
-                ✓ ID3v2 Tags & Art
-              </button>
-              <button
-                type="button"
-                onClick={() => setEmbedLyrics(!embedLyrics)}
-                className={`text-[11px] px-2.5 py-1.5 rounded-lg border transition cursor-pointer ${
-                  embedLyrics
-                    ? 'bg-amber-500/15 text-amber-300 border-amber-500/40'
-                    : 'bg-zinc-950 text-zinc-500 border-zinc-800'
-                }`}
-              >
-                ✓ Synced Lyrics (.lrc)
-              </button>
-              <button
-                type="button"
-                onClick={() => setOrganizeFolders(!organizeFolders)}
-                className={`text-[11px] px-2.5 py-1.5 rounded-lg border transition cursor-pointer flex items-center gap-1 ${
-                  organizeFolders
-                    ? 'bg-amber-500/15 text-amber-300 border-amber-500/40'
-                    : 'bg-zinc-950 text-zinc-500 border-zinc-800'
-                }`}
-              >
-                <FolderTree className="w-3 h-3" />
-                Artist/Album Folders
-              </button>
-            </div>
+            <select
+              id="spotify-quality"
+              value={quality}
+              disabled={format === 'flac' || format === 'wav'}
+              onChange={(e) => setQuality(e.target.value)}
+              className="w-full bg-zinc-950 border border-zinc-800 rounded-lg px-2.5 py-2 text-xs text-zinc-200 focus:outline-none focus:border-amber-500 focus:ring-1 focus:ring-amber-500/40 disabled:opacity-50"
+            >
+              {format === 'flac' || format === 'wav' ? (
+                <option value="best">Lossless / Uncompressed</option>
+              ) : (
+                <>
+                  <option value="320k">320 kbps (High Fidelity)</option>
+                  <option value="256k">256 kbps (Standard)</option>
+                  <option value="192k">192 kbps (Medium)</option>
+                  <option value="128k">128 kbps (Compact)</option>
+                </>
+              )}
+            </select>
           </div>
         </div>
       </div>
@@ -268,7 +236,7 @@ export function SpotifyView({ onQueueSpotifyJob }: SpotifyViewProps) {
                   <span>Duration: {formatDuration(previewTrack.duration_s)}</span>
                   <span>•</span>
                   <span className="text-amber-400 font-semibold uppercase">
-                    {audioFormat === 'flac' ? '24-bit FLAC' : '320 kbps MP3'}
+                    {format === 'flac' || format === 'wav' ? format.toUpperCase() : `${format.toUpperCase()} ${quality}`}
                   </span>
                 </div>
 
