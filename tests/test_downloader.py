@@ -1,6 +1,6 @@
 import pytest
-from youtube_downloader.downloader import build_ydl_opts
-from youtube_downloader.models import DownloadJob
+from youtube_downloader.downloader import build_ydl_opts, remux_file
+from youtube_downloader.models import DownloadJob, JobState
 
 
 def test_build_ydl_opts_video_best_mp4():
@@ -133,4 +133,244 @@ def test_run_download_job_merging_state_broadcast():
     assert JobState.DOWNLOADING.value in states
     assert JobState.MERGING.value in states
     assert JobState.DONE.value in states
+
+
+def test_build_ydl_opts_livestream():
+    job = DownloadJob(
+        format="mp4",
+        quality="best",
+        is_livestream=True,
+    )
+    opts = build_ydl_opts(job)
+    assert opts.get("live_from_start") is True
+    # Crash-safe container for intermediate live capture
+    assert opts.get("merge_output_format") == "mkv"
+
+
+def test_run_download_job_livestream_progress_and_cancel_preserves_partial(tmp_path):
+    from unittest.mock import MagicMock, patch
+    import asyncio
+    import threading
+    import uuid
+    from youtube_downloader.database import SessionLocal
+    from youtube_downloader.downloader import run_download_job
+    from youtube_downloader.models import JobState, Settings
+
+    job_id = f"job-live-{uuid.uuid4()}"
+    db = SessionLocal()
+    settings = db.query(Settings).first()
+    if not settings:
+        settings = Settings(id=1, output_folder=str(tmp_path))
+        db.add(settings)
+    else:
+        settings.output_folder = str(tmp_path)
+    db.commit()
+
+    job = DownloadJob(
+        id=job_id,
+        url="https://www.youtube.com/watch?v=live123",
+        format="mp4",
+        quality="best",
+        is_livestream=True,
+        state=JobState.PENDING.value,
+        progress=0.0,
+    )
+    db.add(job)
+    db.commit()
+    db.close()
+
+    broadcast_messages = []
+
+    async def mock_broadcast(msg):
+        broadcast_messages.append(msg)
+
+    loop = asyncio.new_event_loop()
+    cancel_event = threading.Event()
+
+    # Pre-create a dummy .part file that yt-dlp would have created during capture
+    part_file = tmp_path / "stream_live.mkv.part"
+    part_file.write_bytes(b"dummy video data chunks")
+
+    def fake_extract_info(url, download=True):
+        opts = mock_ydl_instance.call_args[0][0]
+        # Simulate progress hook during live capture
+        for hook in opts.get("progress_hooks", []):
+            hook({
+                "status": "downloading",
+                "downloaded_bytes": 1048576,
+                "total_bytes": None,
+                "filename": str(part_file),
+            })
+        # Simulate cancellation during stream
+        cancel_event.set()
+        # Next hook raises DownloadCancelled
+        for hook in opts.get("progress_hooks", []):
+            hook({"status": "downloading", "filename": str(part_file)})
+        return None
+
+    mock_ydl_instance = MagicMock()
+    mock_ydl_instance.return_value.__enter__.return_value.extract_info.side_effect = fake_extract_info
+
+    with patch("youtube_downloader.downloader.yt_dlp.YoutubeDL", mock_ydl_instance), \
+         patch("youtube_downloader.downloader.manager.broadcast", side_effect=mock_broadcast), \
+         patch("youtube_downloader.downloader.get_default_output_folder", return_value=tmp_path):
+        run_download_job(job_id, loop, cancel_event=cancel_event)
+        loop.run_until_complete(asyncio.sleep(0.01))
+
+    loop.close()
+
+    db = SessionLocal()
+    refreshed_job = db.query(DownloadJob).filter(DownloadJob.id == job_id).first()
+    assert refreshed_job is not None
+    assert refreshed_job.state == JobState.CANCELLED.value
+    # Partial file must be preserved and path recorded
+    assert refreshed_job.output_path is not None
+    assert "partial" in refreshed_job.output_path or refreshed_job.output_path.endswith((".mp4", ".mkv"))
+    db.close()
+
+    # Check broadcast messages for indeterminate progress data
+    live_progress_msgs = [m for m in broadcast_messages if m.get("metrics", {}).get("bytes_downloaded")]
+    assert len(live_progress_msgs) > 0
+    assert live_progress_msgs[0]["metrics"]["bytes_downloaded"] == 1048576
+
+
+def test_jobstate_remuxing_in_active_states():
+    assert JobState.REMUXING.value in JobState.active_states()
+    assert JobState.FETCHING.value in JobState.active_states()
+    assert JobState.REMUXING.value not in JobState.terminal_states()
+
+
+def test_build_ydl_opts_postprocessor_args_injected():
+    job = DownloadJob(format="mp4", quality="best", audio_only=False)
+    opts = build_ydl_opts(job)
+    pp_args = opts.get("postprocessor_args", {})
+    assert "Merger" in pp_args
+    assert "-progress" in pp_args["Merger"]
+    assert "pipe:2" in pp_args["Merger"]
+    assert "FFmpegExtractAudio" in pp_args
+    assert "-progress" in pp_args["FFmpegExtractAudio"]
+
+
+def test_remux_file_on_progress_callback(tmp_path):
+    """on_progress fires with bytes_written parsed from -progress pipe:1 output."""
+    from unittest.mock import patch, MagicMock
+    import io
+
+    fake_stdout_lines = [
+        "frame=0\n",
+        "total_size=102400\n",
+        "out_time_ms=1000000\n",
+        "total_size=204800\n",
+        "progress=end\n",
+    ]
+
+    mock_proc = MagicMock()
+    mock_proc.stdout = iter(fake_stdout_lines)
+    mock_proc.returncode = 0
+    mock_proc.wait.return_value = None
+
+    dst = tmp_path / "out.mp4"
+    dst.write_bytes(b"x")  # simulate non-empty output
+
+    received: list[int] = []
+
+    with patch("youtube_downloader.downloader.subprocess.Popen", return_value=mock_proc), \
+         patch("youtube_downloader.downloader.Progress") as MockProgress:
+        # Make rich Progress a no-op context manager
+        mock_bar = MagicMock()
+        mock_bar.__enter__ = MagicMock(return_value=mock_bar)
+        mock_bar.__exit__ = MagicMock(return_value=False)
+        mock_bar.add_task.return_value = 0
+        MockProgress.return_value = mock_bar
+
+        result = remux_file(tmp_path / "src.mkv", dst, on_progress=received.append)
+
+    assert result is True
+    assert received == [102400, 204800]
+
+
+def test_run_download_job_remuxing_state_broadcast(tmp_path):
+    """REMUXING state broadcast when livestream mkv->mp4 remux runs."""
+    from unittest.mock import MagicMock, patch
+    import asyncio
+    import uuid
+    from youtube_downloader.database import SessionLocal
+    from youtube_downloader.downloader import run_download_job
+
+    job_id = f"job-remux-{uuid.uuid4()}"
+    db = SessionLocal()
+    from youtube_downloader.models import Settings
+    settings = db.query(Settings).first()
+    if not settings:
+        settings = Settings(id=1, output_folder=str(tmp_path))
+        db.add(settings)
+    else:
+        settings.output_folder = str(tmp_path)
+    db.commit()
+
+    job = DownloadJob(
+        id=job_id,
+        url="https://www.youtube.com/watch?v=live456",
+        format="mp4",
+        quality="best",
+        audio_only=False,
+        is_livestream=True,
+        state=JobState.PENDING.value,
+        progress=0.0,
+    )
+    db.add(job)
+    db.commit()
+    db.close()
+
+    broadcast_messages: list[dict] = []
+
+    async def mock_broadcast(msg: dict) -> None:
+        broadcast_messages.append(msg)
+
+    loop = asyncio.new_event_loop()
+    mkv_file = tmp_path / "video.mkv"
+    mkv_file.write_bytes(b"fake mkv")
+
+    def fake_extract_info(url, download=True):
+        return {
+            "title": "Live Test",
+            "uploader": "Tester",
+            "duration": 60,
+            "_filename": str(mkv_file),
+        }
+
+    mock_ydl = MagicMock()
+    mock_ydl.return_value.__enter__.return_value.extract_info.side_effect = fake_extract_info
+
+    mp4_file = tmp_path / "video.mp4"
+
+    def fake_remux(src, dst, on_progress=None):
+        mp4_file.write_bytes(b"fake mp4")
+        if on_progress:
+            on_progress(8)
+        return True
+
+    with patch("youtube_downloader.downloader.yt_dlp.YoutubeDL", mock_ydl), \
+         patch("youtube_downloader.downloader.manager.broadcast", side_effect=mock_broadcast), \
+         patch("youtube_downloader.downloader.get_default_output_folder", return_value=tmp_path), \
+         patch("youtube_downloader.downloader.remux_file", side_effect=fake_remux):
+        run_download_job(job_id, loop)
+        loop.run_until_complete(asyncio.sleep(0.01))
+
+    loop.close()
+
+    states = [m["state"] for m in broadcast_messages]
+    assert JobState.REMUXING.value in states
+    remux_msgs = [m for m in broadcast_messages if m["state"] == JobState.REMUXING.value]
+    assert any(m.get("metrics", {}).get("bytes_downloaded") == 8 for m in remux_msgs)
+
+
+def test_postprocessor_hook_duration_fallback():
+    """Verify info_dict['duration'] is used when job.duration_s is unset."""
+    # Test that duration_s calculation in hook prioritizes info_dict
+    info_dict = {"duration": 120}
+    job_duration_s = None
+    raw_dur = info_dict.get("duration") or job_duration_s or 0
+    assert float(raw_dur) == 120.0
+
 

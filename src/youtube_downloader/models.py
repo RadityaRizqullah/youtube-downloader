@@ -13,6 +13,7 @@ class JobState(str, Enum):
     FETCHING = "FETCHING"
     DOWNLOADING = "DOWNLOADING"
     MERGING = "MERGING"
+    REMUXING = "REMUXING"
     DONE = "DONE"
     FAILED = "FAILED"
     CANCELLED = "CANCELLED"
@@ -23,7 +24,7 @@ class JobState(str, Enum):
 
     @classmethod
     def active_states(cls) -> set[str]:
-        return {cls.PENDING.value, cls.DOWNLOADING.value, cls.MERGING.value}
+        return {cls.PENDING.value, cls.FETCHING.value, cls.DOWNLOADING.value, cls.MERGING.value, cls.REMUXING.value}
 
 
 class DownloadJob(Base):
@@ -40,6 +41,8 @@ class DownloadJob(Base):
     audio_only: Mapped[bool] = mapped_column(Boolean, default=False)
     start_time_s: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
     end_time_s: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    is_livestream: Mapped[bool] = mapped_column(Boolean, default=False)
+    max_duration_s: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
     state: Mapped[str] = mapped_column(String, default=JobState.PENDING.value)
     progress: Mapped[float] = mapped_column(Float, default=0.0)
     error: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
@@ -65,3 +68,5 @@ class Settings(Base):
     default_audio_quality: Mapped[str] = mapped_column(String, default="best")
     cookies_from_browser: Mapped[Optional[str]] = mapped_column(String, nullable=True, default=None)
     cookies_file: Mapped[Optional[str]] = mapped_column(Text, nullable=True, default=None)
+    max_livestream_duration_s: Mapped[int] = mapped_column(Integer, default=14400)
+    max_livestream_concurrency: Mapped[int] = mapped_column(Integer, default=1)
