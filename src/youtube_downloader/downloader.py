@@ -1,6 +1,7 @@
 import asyncio
 from collections.abc import Callable
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import threading
@@ -16,21 +17,89 @@ from youtube_downloader.models import DownloadJob, JobState, Settings
 from youtube_downloader.ws import manager
 
 
-def remux_file(
-    src_path: Path,
-    dst_path: Path,
-    on_progress: Callable[[int], None] | None = None,
-) -> bool:
-    """Remux src_path -> dst_path (stream copy). Calls on_progress(bytes_written) live."""
+def clean_stem(name: str) -> str:
+    """Extract clean title stem from a yt-dlp partial or format-tagged filename."""
+    s = name
+    if s.endswith(".part"):
+        s = s[:-5]
+    if s.endswith(".ytdl"):
+        s = s[:-5]
+    # Strip extension
+    s = re.sub(r"\.(mkv|mp4|webm|m4a|ts|mp3|opus)$", "", s, flags=re.IGNORECASE)
+    # Strip yt-dlp format tag (e.g. .f303, .f140, .f299)
+    s = re.sub(r"\.f[a-zA-Z0-9_-]+$", "", s)
+    return s.strip()
+
+
+def find_partial_stream_files(out_dir: Path, hint: str | None = None) -> list[Path]:
+    """Find the real partial stream files (.part) belonging to a job, ignoring temporary fragment chunks."""
+    if not out_dir.exists():
+        return []
+
+    hint_stem = clean_stem(Path(hint).name) if hint else ""
+
+    # Look for non-fragment .part files in out_dir
+    candidates: list[Path] = []
+    for p in out_dir.iterdir():
+        if not p.is_file() or not p.name.endswith(".part"):
+            continue
+        # Exclude temporary DASH/HLS fragment chunks (e.g. -Frag26.part or .part-Frag38.part)
+        if "-Frag" in p.name:
+            continue
+        if p.stat().st_size <= 0:
+            continue
+        candidates.append(p)
+
+    if not candidates:
+        return []
+
+    if hint_stem:
+        matched = [p for p in candidates if clean_stem(p.name) == hint_stem]
+        if matched:
+            candidates = matched
+
+    # Sort so video streams come first, audio streams follow (or by size descending)
+    candidates.sort(key=lambda p: p.stat().st_size, reverse=True)
+    return candidates
+
+
+def is_valid_media(path: Path) -> bool:
+    """Verify with ffprobe if the container and streams are playable."""
     try:
-        cmd = [
-            "ffmpeg", "-y",
-            "-i", str(src_path),
+        res = subprocess.run(
+            ["ffprobe", "-v", "error", "-show_entries", "format=duration", str(path)],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            check=False,
+        )
+        return res.returncode == 0
+    except Exception:
+        return False
+
+
+def remux_file(
+    src_paths: Path | list[Path],
+    dst_path: Path,
+    on_progress: Callable[[float, int], None] | None = None,
+) -> bool:
+    """Remux src_paths -> dst_path (stream copy). Calls on_progress(pct, bytes_written) live."""
+    try:
+        inputs = [src_paths] if isinstance(src_paths, Path) else src_paths
+        if not inputs or not any(p.exists() and p.stat().st_size > 0 for p in inputs):
+            return False
+
+        cmd = ["ffmpeg", "-y"]
+        for p in inputs:
+            cmd.extend(["-i", str(p)])
+        cmd.extend([
             "-c", "copy",
             "-progress", "pipe:1",
             "-nostats",
             str(dst_path),
-        ]
+        ])
+
+        total_input_bytes = sum(p.stat().st_size for p in inputs if p.exists())
+
         proc = subprocess.Popen(
             cmd,
             stdout=subprocess.PIPE,
@@ -45,21 +114,38 @@ def remux_file(
             TextColumn("{task.fields[info]}"),
             TimeElapsedColumn(),
         ) as bar:
-            task = bar.add_task("remux", total=None, info="")
+            task = bar.add_task("remux", total=100.0, info="")
             for line in proc.stdout:
                 line = line.strip()
                 if line.startswith("total_size="):
                     try:
                         written = int(line.split("=", 1)[1])
-                        bar.update(task, info=f"{written // 1024} KB")
+                        pct = min(round(written / total_input_bytes * 100, 1), 100.0) if total_input_bytes > 0 else 0.0
+                        bar.update(task, completed=pct, info=f"{written // 1024} KB ({pct:.1f}%)")
                         if on_progress:
-                            on_progress(written)
+                            on_progress(pct, written)
                     except ValueError:
                         pass
         proc.wait()
-        return proc.returncode == 0 and dst_path.exists() and dst_path.stat().st_size > 0
+        valid = (proc.returncode == 0 or is_valid_media(dst_path)) and dst_path.exists() and dst_path.stat().st_size > 0
+        return valid
     except Exception:
         return False
+
+
+def cleanup_recording_artifacts(out_dir: Path, stem: str, keep_path: Path | None = None) -> None:
+    """Remove leftover .part, .ytdl, and -Frag files for the given stem."""
+    if not out_dir.exists() or not stem:
+        return
+    for p in out_dir.iterdir():
+        if keep_path and p.resolve() == keep_path.resolve():
+            continue
+        if clean_stem(p.name) == stem:
+            if p.name.endswith(".ytdl") or p.name.endswith(".part") or "-Frag" in p.name:
+                try:
+                    p.unlink(missing_ok=True)
+                except Exception:
+                    pass
 
 
 def get_default_output_folder(db: Session | None = None) -> Path:
@@ -393,6 +479,7 @@ def run_download_job(
                 p_mkv = Path(out_file)
                 p_mp4 = p_mkv.with_suffix(".mp4")
                 job.state = JobState.REMUXING.value
+                job.progress = 0.0
                 db.commit()
                 asyncio.run_coroutine_threadsafe(
                     manager.broadcast({
@@ -405,12 +492,13 @@ def run_download_job(
                     loop,
                 )
 
-                def _remux_progress_done(written: int) -> None:
+                def _remux_progress_done(pct: float, written: int) -> None:
+                    job.progress = pct
                     asyncio.run_coroutine_threadsafe(
                         manager.broadcast({
                             "id": job.id,
                             "state": JobState.REMUXING.value,
-                            "progress": 0.0,
+                            "progress": pct,
                             "metrics": {"bytes_downloaded": written},
                             "error": None,
                             "output_path": None,
@@ -450,19 +538,13 @@ def run_download_job(
             job.state = JobState.CANCELLED.value
             job.error = "Cancelled by user"
             if job.is_livestream:
-                candidate: Path | None = None
-                if last_download_file:
-                    candidate = Path(last_download_file[-1])
-                if not candidate or not candidate.exists():
-                    part_files = list(out_dir.glob("*.part"))
-                    if part_files:
-                        candidate = part_files[-1]
+                hint = last_download_file[-1] if last_download_file else (job.title or "")
+                stream_files = find_partial_stream_files(out_dir, hint)
 
-                if candidate and candidate.exists():
-                    ext = job.format if job.format in ("mp4", "webm", "mkv", "mp3", "m4a", "opus") else "mkv"
-                    stem_clean = candidate.name.replace(".part", "").replace(".mkv", "").replace(".mp4", "")
-                    dst_partial = out_dir / f"{stem_clean}_partial.{ext}"
-
+                if stream_files:
+                    job.state = JobState.REMUXING.value
+                    job.progress = 0.0
+                    db.commit()
                     asyncio.run_coroutine_threadsafe(
                         manager.broadcast({
                             "id": job.id,
@@ -474,12 +556,17 @@ def run_download_job(
                         loop,
                     )
 
-                    def _cancel_remux_progress(written: int) -> None:
+                    stem_clean = clean_stem(stream_files[0].name)
+                    ext = job.format if job.format in ("mp4", "webm", "mkv", "mp3", "m4a", "opus") else "mkv"
+                    dst_partial = out_dir / f"{stem_clean}_partial.{ext}"
+
+                    def _cancel_remux_progress(pct: float, written: int) -> None:
+                        job.progress = pct
                         asyncio.run_coroutine_threadsafe(
                             manager.broadcast({
                                 "id": job.id,
                                 "state": JobState.REMUXING.value,
-                                "progress": 0.0,
+                                "progress": pct,
                                 "metrics": {"bytes_downloaded": written},
                                 "error": None,
                                 "output_path": None,
@@ -487,20 +574,16 @@ def run_download_job(
                             loop,
                         )
 
-                    if remux_file(candidate, dst_partial, on_progress=_cancel_remux_progress):
-                        try:
-                            candidate.unlink(missing_ok=True)
-                        except Exception:
-                            pass
+                    if remux_file(stream_files, dst_partial, on_progress=_cancel_remux_progress):
+                        cleanup_recording_artifacts(out_dir, stem_clean, keep_path=dst_partial)
                         job.output_path = str(dst_partial)
+                        job.state = JobState.CANCELLED.value
+                        job.progress = 100.0
+                        job.error = "Cancelled by user (partial recording saved)"
                     else:
-                        dst_fallback = out_dir / f"{stem_clean}_partial{candidate.suffix.replace('.part', '')}"
-                        try:
-                            candidate.rename(dst_fallback)
-                            job.output_path = str(dst_fallback)
-                        except Exception:
-                            job.output_path = str(candidate)
-                job.error = "Cancelled by user (partial recording saved)"
+                        job.state = JobState.CANCELLED.value
+                        job.progress = 0.0
+                        job.error = "Cancelled by user (failed to finalize partial recording)"
             db.commit()
             asyncio.run_coroutine_threadsafe(
                 manager.broadcast({
@@ -517,19 +600,13 @@ def run_download_job(
             job.state = JobState.DONE.value
             job.error = str(lim_exc)
             job.progress = 100.0
-            candidate_lim: Path | None = None
-            if last_download_file:
-                candidate_lim = Path(last_download_file[-1])
-            if not candidate_lim or not candidate_lim.exists():
-                parts = list(out_dir.glob("*.part"))
-                if parts:
-                    candidate_lim = parts[-1]
+            hint = last_download_file[-1] if last_download_file else (job.title or "")
+            stream_files = find_partial_stream_files(out_dir, hint)
 
-            if candidate_lim and candidate_lim.exists():
-                ext = job.format if job.format in ("mp4", "webm", "mkv", "mp3", "m4a", "opus") else "mkv"
-                stem_c = candidate_lim.name.replace(".part", "").replace(".mkv", "").replace(".mp4", "")
-                final_dest = out_dir / f"{stem_c}.{ext}"
-
+            if stream_files:
+                job.state = JobState.REMUXING.value
+                job.progress = 0.0
+                db.commit()
                 asyncio.run_coroutine_threadsafe(
                     manager.broadcast({
                         "id": job.id,
@@ -541,12 +618,17 @@ def run_download_job(
                     loop,
                 )
 
-                def _limit_remux_progress(written: int) -> None:
+                stem_c = clean_stem(stream_files[0].name)
+                ext = job.format if job.format in ("mp4", "webm", "mkv", "mp3", "m4a", "opus") else "mkv"
+                final_dest = out_dir / f"{stem_c}.{ext}"
+
+                def _limit_remux_progress(pct: float, written: int) -> None:
+                    job.progress = pct
                     asyncio.run_coroutine_threadsafe(
                         manager.broadcast({
                             "id": job.id,
                             "state": JobState.REMUXING.value,
-                            "progress": 0.0,
+                            "progress": pct,
                             "metrics": {"bytes_downloaded": written},
                             "error": None,
                             "output_path": None,
@@ -554,25 +636,20 @@ def run_download_job(
                         loop,
                     )
 
-                if remux_file(candidate_lim, final_dest, on_progress=_limit_remux_progress):
-                    try:
-                        candidate_lim.unlink(missing_ok=True)
-                    except Exception:
-                        pass
+                if remux_file(stream_files, final_dest, on_progress=_limit_remux_progress):
+                    cleanup_recording_artifacts(out_dir, stem_c, keep_path=final_dest)
                     job.output_path = str(final_dest)
+                    job.state = JobState.DONE.value
+                    job.progress = 100.0
                 else:
-                    dst_f = out_dir / f"{stem_c}{candidate_lim.suffix.replace('.part', '')}"
-                    try:
-                        candidate_lim.rename(dst_f)
-                        job.output_path = str(dst_f)
-                    except Exception:
-                        job.output_path = str(candidate_lim)
+                    job.state = JobState.FAILED.value
+                    job.error = f"{lim_exc} (failed to finalize recording)"
             db.commit()
             asyncio.run_coroutine_threadsafe(
                 manager.broadcast({
                     "id": job.id,
                     "state": job.state,
-                    "progress": 100.0,
+                    "progress": job.progress,
                     "error": job.error,
                     "output_path": job.output_path,
                 }),

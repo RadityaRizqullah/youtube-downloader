@@ -18,8 +18,11 @@ class DownloadQueue:
     ) -> None:
         self._session_factory = session_factory or SessionLocal
         self.max_concurrency = max_concurrency
+        self.max_livestream_concurrency = 1
         self._condition = asyncio.Condition()
+        self._livestream_condition = asyncio.Condition()
         self._running_count = 0
+        self._livestream_running_count = 0
         self._tasks: set[asyncio.Task] = set()
         self._cancel_events: dict[str, threading.Event] = {}
 
@@ -29,6 +32,13 @@ class DownloadQueue:
         self.max_concurrency = new_limit
         async with self._condition:
             self._condition.notify_all()
+
+    async def update_livestream_concurrency(self, new_limit: int) -> None:
+        if new_limit < 1:
+            raise ValueError("Livestream concurrency must be at least 1")
+        self.max_livestream_concurrency = new_limit
+        async with self._livestream_condition:
+            self._livestream_condition.notify_all()
 
     async def enqueue(self, job_id: str) -> None:
         loop = asyncio.get_running_loop()
@@ -42,14 +52,35 @@ class DownloadQueue:
     async def _process_job(
         self, job_id: str, loop: asyncio.AbstractEventLoop, cancel_event: threading.Event
     ) -> None:
-        async with self._condition:
-            await self._condition.wait_for(
-                lambda: self._running_count < self.max_concurrency or cancel_event.is_set()
-            )
+        db = self._session_factory()
+        is_livestream = False
+        try:
+            job = db.query(DownloadJob).filter(DownloadJob.id == job_id).first()
+            if not job or job.state == JobState.CANCELLED.value:
+                self._cancel_events.pop(job_id, None)
+                return
+            is_livestream = bool(job.is_livestream)
+        finally:
+            db.close()
+
+        cond = self._livestream_condition if is_livestream else self._condition
+
+        async with cond:
+            if is_livestream:
+                await cond.wait_for(
+                    lambda: self._livestream_running_count < self.max_livestream_concurrency or cancel_event.is_set()
+                )
+            else:
+                await cond.wait_for(
+                    lambda: self._running_count < self.max_concurrency or cancel_event.is_set()
+                )
             if cancel_event.is_set():
                 self._cancel_events.pop(job_id, None)
                 return
-            self._running_count += 1
+            if is_livestream:
+                self._livestream_running_count += 1
+            else:
+                self._running_count += 1
 
         try:
             db = self._session_factory()
@@ -65,9 +96,12 @@ class DownloadQueue:
             finally:
                 self._cancel_events.pop(job_id, None)
         finally:
-            async with self._condition:
-                self._running_count -= 1
-                self._condition.notify_all()
+            async with cond:
+                if is_livestream:
+                    self._livestream_running_count -= 1
+                else:
+                    self._running_count -= 1
+                cond.notify_all()
 
     async def cancel(self, job_id: str) -> bool:
         cancel_event = self._cancel_events.get(job_id)
@@ -75,12 +109,19 @@ class DownloadQueue:
             cancel_event.set()
             async with self._condition:
                 self._condition.notify_all()
+            async with self._livestream_condition:
+                self._livestream_condition.notify_all()
 
         db = self._session_factory()
         try:
             job = db.query(DownloadJob).filter(DownloadJob.id == job_id).first()
             if not job or job.state in JobState.terminal_states():
                 return False
+
+            if cancel_event and job.is_livestream and job.state in JobState.active_states():
+                # Active livestream worker will catch DownloadCancelled, finalize partial recording
+                # in REMUXING state with live progress, and broadcast terminal CANCELLED state.
+                return True
 
             job.state = JobState.CANCELLED.value
             job.error = "Cancelled by user"
@@ -91,7 +132,7 @@ class DownloadQueue:
                 "state": job.state,
                 "progress": job.progress,
                 "error": job.error,
-                "output_path": None,
+                "output_path": job.output_path,
             })
             return True
         finally:
@@ -183,8 +224,11 @@ class DownloadQueue:
         db = self._session_factory()
         try:
             settings = db.query(Settings).first()
-            if settings and settings.max_concurrency:
-                self.max_concurrency = settings.max_concurrency
+            if settings:
+                if settings.max_concurrency:
+                    self.max_concurrency = settings.max_concurrency
+                if settings.max_livestream_concurrency:
+                    self.max_livestream_concurrency = settings.max_livestream_concurrency
 
             interrupted_jobs = db.query(DownloadJob).filter(
                 DownloadJob.state.in_([

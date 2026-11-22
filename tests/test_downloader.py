@@ -211,9 +211,16 @@ def test_run_download_job_livestream_progress_and_cancel_preserves_partial(tmp_p
     mock_ydl_instance = MagicMock()
     mock_ydl_instance.return_value.__enter__.return_value.extract_info.side_effect = fake_extract_info
 
+    def fake_cancel_remux(src_files, dst_partial, on_progress=None):
+        dst_partial.write_bytes(b"valid remuxed stream")
+        if on_progress:
+            on_progress(100.0, 1048576)
+        return True
+
     with patch("youtube_downloader.downloader.yt_dlp.YoutubeDL", mock_ydl_instance), \
          patch("youtube_downloader.downloader.manager.broadcast", side_effect=mock_broadcast), \
-         patch("youtube_downloader.downloader.get_default_output_folder", return_value=tmp_path):
+         patch("youtube_downloader.downloader.get_default_output_folder", return_value=tmp_path), \
+         patch("youtube_downloader.downloader.remux_file", side_effect=fake_cancel_remux):
         run_download_job(job_id, loop, cancel_event=cancel_event)
         loop.run_until_complete(asyncio.sleep(0.01))
 
@@ -269,24 +276,54 @@ def test_remux_file_on_progress_callback(tmp_path):
     mock_proc.returncode = 0
     mock_proc.wait.return_value = None
 
+    src = tmp_path / "src.mkv"
+    src.write_bytes(b"x" * 204800)
     dst = tmp_path / "out.mp4"
     dst.write_bytes(b"x")  # simulate non-empty output
 
-    received: list[int] = []
+    received: list[tuple[float, int]] = []
 
     with patch("youtube_downloader.downloader.subprocess.Popen", return_value=mock_proc), \
          patch("youtube_downloader.downloader.Progress") as MockProgress:
-        # Make rich Progress a no-op context manager
         mock_bar = MagicMock()
         mock_bar.__enter__ = MagicMock(return_value=mock_bar)
         mock_bar.__exit__ = MagicMock(return_value=False)
         mock_bar.add_task.return_value = 0
         MockProgress.return_value = mock_bar
 
-        result = remux_file(tmp_path / "src.mkv", dst, on_progress=received.append)
+        result = remux_file(src, dst, on_progress=lambda pct, b: received.append((pct, b)))
 
     assert result is True
-    assert received == [102400, 204800]
+    assert len(received) == 2
+    assert received[0] == (50.0, 102400)
+    assert received[1] == (100.0, 204800)
+
+
+def test_find_partial_stream_files_ignores_fragments(tmp_path):
+    from youtube_downloader.downloader import find_partial_stream_files, clean_stem
+
+    f_vid = tmp_path / "Stream Title.f303.mkv.part"
+    f_aud = tmp_path / "Stream Title.f140.mkv.part"
+    f_frag = tmp_path / "Stream Title.f303-Frag26.part"
+    f_frag2 = tmp_path / "Stream Title.f140.mkv.part-Frag38.part"
+    f_ytdl = tmp_path / "Stream Title.f303.mkv.ytdl"
+
+    f_vid.write_bytes(b"video data" * 100)
+    f_aud.write_bytes(b"audio data" * 10)
+    f_frag.write_bytes(b"fragment")
+    f_frag2.write_bytes(b"fragment2")
+    f_ytdl.write_bytes(b"metadata")
+
+    assert clean_stem(f_vid.name) == "Stream Title"
+    assert clean_stem(f_aud.name) == "Stream Title"
+
+    files = find_partial_stream_files(tmp_path, hint="Stream Title")
+    assert len(files) == 2
+    # Should contain video and audio parts, ordered by size descending
+    assert files[0] == f_vid
+    assert files[1] == f_aud
+    assert f_frag not in files
+    assert f_frag2 not in files
 
 
 def test_run_download_job_remuxing_state_broadcast(tmp_path):
@@ -347,7 +384,7 @@ def test_run_download_job_remuxing_state_broadcast(tmp_path):
     def fake_remux(src, dst, on_progress=None):
         mp4_file.write_bytes(b"fake mp4")
         if on_progress:
-            on_progress(8)
+            on_progress(50.0, 8)
         return True
 
     with patch("youtube_downloader.downloader.yt_dlp.YoutubeDL", mock_ydl), \
@@ -362,7 +399,7 @@ def test_run_download_job_remuxing_state_broadcast(tmp_path):
     states = [m["state"] for m in broadcast_messages]
     assert JobState.REMUXING.value in states
     remux_msgs = [m for m in broadcast_messages if m["state"] == JobState.REMUXING.value]
-    assert any(m.get("metrics", {}).get("bytes_downloaded") == 8 for m in remux_msgs)
+    assert any(m.get("metrics", {}).get("bytes_downloaded") == 8 and m.get("progress") == 50.0 for m in remux_msgs)
 
 
 def test_postprocessor_hook_duration_fallback():

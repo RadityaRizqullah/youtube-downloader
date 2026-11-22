@@ -1,11 +1,12 @@
 import { AlertCircle, CheckCircle2, Film, RotateCcw, Scissors, Trash2, XCircle } from 'lucide-react'
-import { formatDuration, formatTimestamp } from './utils'
+import { formatBytes, formatDuration, formatTimestamp } from './utils'
 
 export type JobState =
   | 'PENDING'
   | 'FETCHING'
   | 'DOWNLOADING'
   | 'MERGING'
+  | 'REMUXING'
   | 'DONE'
   | 'FAILED'
   | 'CANCELLED'
@@ -22,6 +23,12 @@ export interface DownloadJob {
   audio_only: boolean
   start_time_s?: number | null
   end_time_s?: number | null
+  is_livestream?: boolean
+  max_duration_s?: number | null
+  metrics?: {
+    bytes_downloaded?: number | null
+    elapsed_s?: number | null
+  }
   state: JobState
   progress: number
   error: string | null
@@ -51,7 +58,7 @@ export function DownloadQueue({
   }
 
   const hasActiveJobs = jobs.some((j) =>
-    ['PENDING', 'DOWNLOADING', 'MERGING'].includes(j.state)
+    ['PENDING', 'DOWNLOADING', 'MERGING', 'REMUXING'].includes(j.state)
   )
   const hasTerminalJobs = jobs.some((j) => ['DONE', 'FAILED', 'CANCELLED'].includes(j.state))
 
@@ -141,6 +148,8 @@ export function DownloadQueue({
                             ? 'bg-slate-700/50 text-slate-400 border border-slate-600/50'
                             : job.state === 'MERGING'
                             ? 'bg-purple-500/20 text-purple-400 border border-purple-500/30'
+                            : job.state === 'REMUXING'
+                            ? 'bg-cyan-500/20 text-cyan-400 border border-cyan-500/30'
                             : 'bg-amber-500/20 text-amber-400 border border-amber-500/30'
                         }`}
                       >
@@ -150,6 +159,12 @@ export function DownloadQueue({
                   </div>
 
                   <div className="flex flex-wrap items-center gap-2 mt-1 text-xs text-slate-400">
+                    {job.is_livestream && (
+                      <span className="inline-flex items-center gap-1 font-mono text-[11px] bg-red-950/80 text-red-300 border border-red-800/60 px-1.5 py-0.5 rounded uppercase">
+                        <span className="w-1.5 h-1.5 rounded-full bg-red-500 animate-pulse" />
+                        Live
+                      </span>
+                    )}
                     {job.uploader && <span className="truncate max-w-[140px]">{job.uploader}</span>}
                     {job.uploader && <span>•</span>}
                     <span className="uppercase font-mono text-[11px] bg-slate-800 px-1.5 py-0.5 rounded border border-slate-700/50">
@@ -172,25 +187,45 @@ export function DownloadQueue({
               <div className="space-y-1">
                 <div className="flex justify-between text-[11px] text-slate-400">
                   <span>
-                    {job.state === 'MERGING' ? 'Merging streams...' : 'Progress'}
+                    {job.is_livestream && job.state === 'DOWNLOADING'
+                      ? 'Recording livestream...'
+                      : job.state === 'REMUXING'
+                      ? 'Finalizing recording...'
+                      : job.state === 'MERGING'
+                      ? 'Merging streams...'
+                      : 'Progress'}
                   </span>
-                  <span className="font-mono">{(job.progress ?? 0).toFixed(1)}%</span>
+                  <span className="font-mono">
+                    {job.is_livestream && job.state === 'DOWNLOADING'
+                      ? `${formatDuration(job.metrics?.elapsed_s || 0)}${job.metrics?.bytes_downloaded ? ` • ${formatBytes(job.metrics.bytes_downloaded)}` : ''}`
+                      : job.state === 'REMUXING'
+                      ? `${(job.progress ?? 0).toFixed(1)}%${job.metrics?.bytes_downloaded ? ` • ${formatBytes(job.metrics.bytes_downloaded)}` : ''}`
+                      : `${(job.progress ?? 0).toFixed(1)}%`}
+                  </span>
                 </div>
                 <div className="w-full bg-slate-950 rounded-full h-1.5 overflow-hidden">
-                  <div
-                    className={`h-full transition-all duration-300 rounded-full ${
-                      job.state === 'DONE'
-                        ? 'bg-emerald-500'
-                        : job.state === 'FAILED'
-                        ? 'bg-rose-500'
-                        : job.state === 'CANCELLED'
-                        ? 'bg-slate-600'
-                        : job.state === 'MERGING'
-                        ? 'bg-purple-500'
-                        : 'bg-rose-600'
-                    }`}
-                    style={{ width: `${Math.min(100, Math.max(0, job.progress ?? 0))}%` }}
-                  />
+                  {job.is_livestream && job.state === 'DOWNLOADING' ? (
+                    <div className="h-full bg-red-600 animate-pulse rounded-full w-full" />
+                  ) : (
+                    <div
+                      className={`h-full transition-all duration-300 rounded-full ${
+                        job.state === 'DONE'
+                          ? 'bg-emerald-500'
+                          : job.state === 'FAILED'
+                          ? 'bg-rose-500'
+                          : job.state === 'CANCELLED'
+                          ? 'bg-slate-600'
+                          : job.state === 'MERGING'
+                          ? 'bg-purple-500'
+                          : job.state === 'REMUXING'
+                          ? 'bg-cyan-500'
+                          : 'bg-rose-600'
+                      }`}
+                      style={{
+                        width: `${job.state === 'CANCELLED' && job.output_path ? 100 : Math.min(100, Math.max(0, job.progress ?? 0))}%`,
+                      }}
+                    />
+                  )}
                 </div>
               </div>
 
@@ -202,12 +237,25 @@ export function DownloadQueue({
                 </div>
               )}
 
+              {/* Cancelled with partial output path display */}
+              {job.state === 'CANCELLED' && job.output_path && (
+                <div className="flex items-start gap-1.5 p-2.5 bg-amber-950/30 border border-amber-800/30 rounded text-xs text-amber-300">
+                  <CheckCircle2 className="w-3.5 h-3.5 shrink-0 text-amber-400 mt-0.5" />
+                  <div>
+                    <p className="font-medium">Partial recording saved</p>
+                    <p className="text-slate-400 font-mono mt-0.5 break-all">
+                      Saved: {job.output_path}
+                    </p>
+                  </div>
+                </div>
+              )}
+
               {/* Output path display */}
               {job.state === 'DONE' && (
                 <div className="flex items-start gap-1.5 p-2.5 bg-emerald-950/30 border border-emerald-800/30 rounded text-xs text-emerald-300">
                   <CheckCircle2 className="w-3.5 h-3.5 shrink-0 text-emerald-400 mt-0.5" />
                   <div>
-                    <p className="font-medium">Download complete!</p>
+                    <p className="font-medium">{job.is_livestream ? 'Livestream recording complete!' : 'Download complete!'}</p>
                     {job.output_path && (
                       <p className="text-slate-400 font-mono mt-0.5 break-all">
                         Saved: {job.output_path}
