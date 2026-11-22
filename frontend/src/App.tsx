@@ -882,30 +882,18 @@ export default function App() {
         )}
 
         {/* Platform Content Views */}
-        {activeTab === 'settings' ? (
-          <SettingsView
+        {activePlatform === 'spotify' ? (
+          <SpotifyView
             outputFolder={outputFolder}
             setOutputFolder={setOutputFolder}
             maxConcurrency={maxConcurrency}
             setMaxConcurrency={setMaxConcurrency}
             filenameTemplate={filenameTemplate}
             setFilenameTemplate={setFilenameTemplate}
-            settingsVideoFormat={settingsVideoFormat}
-            setSettingsVideoFormat={setSettingsVideoFormat}
-            settingsVideoQuality={settingsVideoQuality}
-            setSettingsVideoQuality={setSettingsVideoQuality}
             settingsAudioFormat={settingsAudioFormat}
             setSettingsAudioFormat={setSettingsAudioFormat}
             settingsAudioBitrate={settingsAudioBitrate}
             setSettingsAudioBitrate={setSettingsAudioBitrate}
-            cookiesFromBrowser={cookiesFromBrowser}
-            setCookiesFromBrowser={setCookiesFromBrowser}
-            cookiesFile={cookiesFile}
-            setCookiesFile={setCookiesFile}
-            maxLivestreamDuration={maxLivestreamDuration}
-            setMaxLivestreamDuration={setMaxLivestreamDuration}
-            maxLivestreamConcurrency={maxLivestreamConcurrency}
-            setMaxLivestreamConcurrency={setMaxLivestreamConcurrency}
             isSettingsSaving={isSettingsSaving}
             settingsSuccessMsg={settingsSuccessMsg}
             settingsErrorMsg={settingsErrorMsg}
@@ -914,9 +902,6 @@ export default function App() {
               setSettingsSuccessMsg('')
               setSettingsErrorMsg('')
             }}
-          />
-        ) : activePlatform === 'spotify' ? (
-          <SpotifyView
             onQueueSpotifyJob={async (jobData) => {
               const res = await fetch('/api/jobs', {
                 method: 'POST',
@@ -947,6 +932,39 @@ export default function App() {
                 setJobs((prev) => [...data.queued, ...prev.filter((j) => !newIds.has(j.id))])
               }
               return data
+            }}
+          />
+        ) : activeTab === 'settings' ? (
+          <SettingsView
+            outputFolder={outputFolder}
+            setOutputFolder={setOutputFolder}
+            maxConcurrency={maxConcurrency}
+            setMaxConcurrency={setMaxConcurrency}
+            filenameTemplate={filenameTemplate}
+            setFilenameTemplate={setFilenameTemplate}
+            settingsVideoFormat={settingsVideoFormat}
+            setSettingsVideoFormat={setSettingsVideoFormat}
+            settingsVideoQuality={settingsVideoQuality}
+            setSettingsVideoQuality={setSettingsVideoQuality}
+            settingsAudioFormat={settingsAudioFormat}
+            setSettingsAudioFormat={setSettingsAudioFormat}
+            settingsAudioBitrate={settingsAudioBitrate}
+            setSettingsAudioBitrate={setSettingsAudioBitrate}
+            cookiesFromBrowser={cookiesFromBrowser}
+            setCookiesFromBrowser={setCookiesFromBrowser}
+            cookiesFile={cookiesFile}
+            setCookiesFile={setCookiesFile}
+            maxLivestreamDuration={maxLivestreamDuration}
+            setMaxLivestreamDuration={setMaxLivestreamDuration}
+            maxLivestreamConcurrency={maxLivestreamConcurrency}
+            setMaxLivestreamConcurrency={setMaxLivestreamConcurrency}
+            isSettingsSaving={isSettingsSaving}
+            settingsSuccessMsg={settingsSuccessMsg}
+            settingsErrorMsg={settingsErrorMsg}
+            onSaveSettings={handleSaveSettings}
+            onClearFeedback={() => {
+              setSettingsSuccessMsg('')
+              setSettingsErrorMsg('')
             }}
           />
         ) : (

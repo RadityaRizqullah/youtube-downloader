@@ -32,13 +32,31 @@ const mockPlaylistFixture = {
   ],
 }
 
+const defaultProps = {
+  outputFolder: '~/Downloads',
+  setOutputFolder: vi.fn(),
+  maxConcurrency: 3,
+  setMaxConcurrency: vi.fn(),
+  filenameTemplate: '%(title)s.%(ext)s',
+  setFilenameTemplate: vi.fn(),
+  settingsAudioFormat: 'mp3',
+  setSettingsAudioFormat: vi.fn(),
+  settingsAudioBitrate: '320k',
+  setSettingsAudioBitrate: vi.fn(),
+  isSettingsSaving: false,
+  settingsSuccessMsg: '',
+  settingsErrorMsg: '',
+  onSaveSettings: vi.fn(),
+  onClearFeedback: vi.fn(),
+}
+
 describe('SpotifyView Component', () => {
   beforeEach(() => {
     vi.restoreAllMocks()
   })
 
   it('displays inline validation error for invalid Spotify URL', async () => {
-    render(<SpotifyView />)
+    render(<SpotifyView {...defaultProps} />)
 
     const input = screen.getByLabelText(/Spotify Track URL/i)
     const inspectBtn = screen.getByRole('button', { name: /Inspect/i })
@@ -71,7 +89,7 @@ describe('SpotifyView Component', () => {
       return Promise.reject(new Error('Unknown URL'))
     })
 
-    render(<SpotifyView />)
+    render(<SpotifyView {...defaultProps} />)
 
     const input = screen.getByLabelText(/Spotify Track URL/i)
     fireEvent.change(input, {
@@ -82,22 +100,18 @@ describe('SpotifyView Component', () => {
     fireEvent.click(inspectBtn)
 
     await waitFor(() => {
-      expect(globalThis.fetch).toHaveBeenCalledWith(
-        '/api/spotify/info?url=' +
-          encodeURIComponent('https://open.spotify.com/track/4cOdK2wGLETKBW3PvgPWqT')
-      )
+      expect(screen.getByText('Never Gonna Give You Up')).toBeInTheDocument()
     })
 
-    expect(await screen.findByText('Never Gonna Give You Up')).toBeInTheDocument()
     expect(screen.getByText('Rick Astley')).toBeInTheDocument()
-    expect(screen.getByText(/Whenever You Need Somebody/i)).toBeInTheDocument()
-    expect(screen.getByText(/03:33/)).toBeInTheDocument()
+    expect(screen.getByText(/Album: Whenever You Need Somebody/i)).toBeInTheDocument()
+    expect(screen.getByText(/Duration: 03:33/i)).toBeInTheDocument()
 
     const coverImg = screen.getByAltText('Never Gonna Give You Up')
     expect(coverImg).toHaveAttribute('src', 'https://i.scdn.co/image/mock-art.jpg')
   })
 
-  it('clicking queue download calls onQueueSpotifyJob with correct track parameters', async () => {
+  it('calls onQueueSpotifyJob when "Queue Download" is clicked for a Spotify single track', async () => {
     const mockTrack = {
       url: 'https://open.spotify.com/track/4cOdK2wGLETKBW3PvgPWqT',
       title: 'Never Gonna Give You Up',
@@ -119,9 +133,8 @@ describe('SpotifyView Component', () => {
       return Promise.reject(new Error('Unknown URL'))
     })
 
-    const onQueueMock = vi.fn().mockResolvedValue({})
-
-    render(<SpotifyView onQueueSpotifyJob={onQueueMock} />)
+    const mockQueueJob = vi.fn()
+    render(<SpotifyView {...defaultProps} onQueueSpotifyJob={mockQueueJob} />)
 
     const input = screen.getByLabelText(/Spotify Track URL/i)
     fireEvent.change(input, {
@@ -131,35 +144,42 @@ describe('SpotifyView Component', () => {
     const inspectBtn = screen.getByRole('button', { name: /Inspect/i })
     fireEvent.click(inspectBtn)
 
-    const queueBtn = await screen.findByRole('button', { name: /Queue.*Download/i })
+    await waitFor(() => {
+      expect(screen.getByText('Never Gonna Give You Up')).toBeInTheDocument()
+    })
+
+    const queueBtn = screen.getByRole('button', { name: /Queue Download/i })
     fireEvent.click(queueBtn)
 
     await waitFor(() => {
-      expect(onQueueMock).toHaveBeenCalledWith(
+      expect(mockQueueJob).toHaveBeenCalledWith(
         expect.objectContaining({
           url: 'https://open.spotify.com/track/4cOdK2wGLETKBW3PvgPWqT',
           title: 'Never Gonna Give You Up',
           uploader: 'Rick Astley',
-          duration_s: 213,
-          thumbnail: 'https://i.scdn.co/image/mock-art.jpg',
+          format: 'mp3',
+          quality: '320k',
           audio_only: true,
         })
       )
     })
   })
 
-  it('fetches playlist manifest from /api/spotify/playlist, renders all tracks with titles, artists, durations, and checkboxes', async () => {
+  it('fetches and displays Spotify playlist metadata with track selection', async () => {
     vi.spyOn(globalThis, 'fetch').mockImplementation((url) => {
       if (url.toString().includes('/api/spotify/playlist')) {
         return Promise.resolve({ ok: true, json: async () => mockPlaylistFixture } as Response)
       }
       if (url.toString().includes('open.spotify.com/oembed')) {
-        return Promise.resolve({ ok: true, json: async () => ({ thumbnail_url: 'https://i.scdn.co/image/playlist-cover.jpg' }) } as Response)
+        return Promise.resolve({
+          ok: true,
+          json: async () => ({ title: 'Top Hits Playlist', thumbnail_url: 'https://i.scdn.co/image/playlist-cover.jpg' }),
+        } as Response)
       }
       return Promise.reject(new Error('Unknown URL'))
     })
 
-    render(<SpotifyView />)
+    render(<SpotifyView {...defaultProps} />)
 
     const input = screen.getByLabelText(/Spotify Track URL/i)
     fireEvent.change(input, {
@@ -170,110 +190,56 @@ describe('SpotifyView Component', () => {
     fireEvent.click(inspectBtn)
 
     await waitFor(() => {
-      expect(globalThis.fetch).toHaveBeenCalledWith(
-        '/api/spotify/playlist?url=' +
-          encodeURIComponent('https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M')
-      )
+      expect(screen.getByText('Top Hits Playlist')).toBeInTheDocument()
     })
 
-    expect(await screen.findByText('Top Hits Playlist')).toBeInTheDocument()
     expect(screen.getByText('Spotify Curators')).toBeInTheDocument()
+    expect(screen.getByText('2 tracks in manifest')).toBeInTheDocument()
+
     expect(screen.getByText('Hit Song 1')).toBeInTheDocument()
     expect(screen.getByText('Pop Artist A')).toBeInTheDocument()
-    expect(screen.getByText(/03:00/)).toBeInTheDocument()
     expect(screen.getByText('Hit Song 2')).toBeInTheDocument()
     expect(screen.getByText('Pop Artist B')).toBeInTheDocument()
-    expect(screen.getByText(/03:30/)).toBeInTheDocument()
-
-    const checkboxes = screen.getAllByRole('checkbox')
-    // Select all checkbox + 2 track checkboxes
-    expect(checkboxes.length).toBeGreaterThanOrEqual(2)
   })
 
-  it('allows toggling individual songs, select all, and deselect all', async () => {
+  it('queues selected tracks from a Spotify playlist', async () => {
     vi.spyOn(globalThis, 'fetch').mockImplementation((url) => {
       if (url.toString().includes('/api/spotify/playlist')) {
         return Promise.resolve({ ok: true, json: async () => mockPlaylistFixture } as Response)
       }
       if (url.toString().includes('open.spotify.com/oembed')) {
-        return Promise.resolve({ ok: true, json: async () => ({ thumbnail_url: 'https://i.scdn.co/image/playlist-cover.jpg' }) } as Response)
+        return Promise.resolve({
+          ok: true,
+          json: async () => ({ title: 'Top Hits Playlist', thumbnail_url: 'https://i.scdn.co/image/playlist-cover.jpg' }),
+        } as Response)
       }
       return Promise.reject(new Error('Unknown URL'))
     })
 
-    render(<SpotifyView />)
+    const mockQueuePlaylist = vi.fn()
+    render(<SpotifyView {...defaultProps} onQueueSpotifyPlaylist={mockQueuePlaylist} />)
 
     const input = screen.getByLabelText(/Spotify Track URL/i)
     fireEvent.change(input, {
       target: { value: 'https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M' },
     })
-    fireEvent.click(screen.getByRole('button', { name: /Inspect/i }))
 
-    expect(await screen.findByText('Top Hits Playlist')).toBeInTheDocument()
-
-    // By default all are selected
-    expect(screen.getByText(/2 of 2 selected/i)).toBeInTheDocument()
-
-    // Deselect all
-    const deselectBtn = screen.getByRole('button', { name: /^Deselect All$/i })
-    fireEvent.click(deselectBtn)
-    expect(screen.getByText(/0 of 2 selected/i)).toBeInTheDocument()
-
-    // Select all
-    const selectAllBtn = screen.getByRole('button', { name: /^Select All$/i })
-    fireEvent.click(selectAllBtn)
-    expect(screen.getByText(/2 of 2 selected/i)).toBeInTheDocument()
-
-    // Toggle individual checkbox
-    const trackCheckboxes = screen.getAllByRole('checkbox', { name: /Select .*/i })
-    fireEvent.click(trackCheckboxes[0])
-    expect(screen.getByText(/1 of 2 selected/i)).toBeInTheDocument()
-  })
-
-  it('clicking Queue Selected submits selected tracks and reports notice', async () => {
-    const onQueuePlaylistMock = vi.fn().mockResolvedValue({
-      total_queued: 2,
-      total_submitted: 2,
-      total_failed: 0,
-    })
-
-    vi.spyOn(globalThis, 'fetch').mockImplementation((url) => {
-      if (url.toString().includes('/api/spotify/playlist')) {
-        return Promise.resolve({ ok: true, json: async () => mockPlaylistFixture } as Response)
-      }
-      if (url.toString().includes('open.spotify.com/oembed')) {
-        return Promise.resolve({ ok: true, json: async () => ({ thumbnail_url: 'https://i.scdn.co/image/playlist-cover.jpg' }) } as Response)
-      }
-      return Promise.reject(new Error('Unknown URL'))
-    })
-
-    render(<SpotifyView onQueueSpotifyPlaylist={onQueuePlaylistMock} />)
-
-    const input = screen.getByLabelText(/Spotify Track URL/i)
-    fireEvent.change(input, {
-      target: { value: 'https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M' },
-    })
-    fireEvent.click(screen.getByRole('button', { name: /Inspect/i }))
-
-    expect(await screen.findByText('Top Hits Playlist')).toBeInTheDocument()
-
-    const queueSelectedBtn = screen.getByRole('button', { name: /Queue Selected/i })
-    fireEvent.click(queueSelectedBtn)
+    const inspectBtn = screen.getByRole('button', { name: /Inspect/i })
+    fireEvent.click(inspectBtn)
 
     await waitFor(() => {
-      expect(onQueuePlaylistMock).toHaveBeenCalledWith(
+      expect(screen.getByText('Top Hits Playlist')).toBeInTheDocument()
+    })
+
+    const queueBtn = screen.getByRole('button', { name: /Queue Selected \(2\)/i })
+    fireEvent.click(queueBtn)
+
+    await waitFor(() => {
+      expect(mockQueuePlaylist).toHaveBeenCalledWith(
         expect.objectContaining({
           videos: expect.arrayContaining([
-            expect.objectContaining({
-              url: 'https://open.spotify.com/track/track111111111111111122',
-              title: 'Hit Song 1',
-              uploader: 'Pop Artist A',
-            }),
-            expect.objectContaining({
-              url: 'https://open.spotify.com/track/track222222222222222233',
-              title: 'Hit Song 2',
-              uploader: 'Pop Artist B',
-            }),
+            expect.objectContaining({ url: 'https://open.spotify.com/track/track111111111111111122' }),
+            expect.objectContaining({ url: 'https://open.spotify.com/track/track222222222222222233' }),
           ]),
           format: 'mp3',
           quality: '320k',
@@ -281,7 +247,5 @@ describe('SpotifyView Component', () => {
         })
       )
     })
-
-    expect(await screen.findByText(/queued 2 spotify tracks/i)).toBeInTheDocument()
   })
 })

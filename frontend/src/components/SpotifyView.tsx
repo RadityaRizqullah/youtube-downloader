@@ -21,6 +21,24 @@ import {
 import type { SpotifyPlaylistMetadata, TrackMetadata } from '../types'
 
 interface SpotifyViewProps {
+  // Settings props
+  outputFolder: string
+  setOutputFolder: (val: string) => void
+  maxConcurrency: number
+  setMaxConcurrency: (val: number) => void
+  filenameTemplate: string
+  setFilenameTemplate: (val: string) => void
+  settingsAudioFormat: string
+  setSettingsAudioFormat: (val: string) => void
+  settingsAudioBitrate: string
+  setSettingsAudioBitrate: (val: string) => void
+  isSettingsSaving: boolean
+  settingsSuccessMsg: string
+  settingsErrorMsg: string
+  onSaveSettings: () => void
+  onClearFeedback: () => void
+
+  // Queue handlers
   onQueueSpotifyJob?: (jobData: {
     url: string
     title: string
@@ -45,8 +63,26 @@ interface SpotifyViewProps {
   }) => Promise<any> | void
 }
 
-export function SpotifyView({ onQueueSpotifyJob, onQueueSpotifyPlaylist }: SpotifyViewProps) {
-  const [activeTab, setActiveTab] = useState<'single' | 'batch'>('single')
+export function SpotifyView({
+  outputFolder,
+  setOutputFolder,
+  maxConcurrency,
+  setMaxConcurrency,
+  filenameTemplate,
+  setFilenameTemplate,
+  settingsAudioFormat,
+  setSettingsAudioFormat,
+  settingsAudioBitrate,
+  setSettingsAudioBitrate,
+  isSettingsSaving,
+  settingsSuccessMsg,
+  settingsErrorMsg,
+  onSaveSettings,
+  onClearFeedback,
+  onQueueSpotifyJob,
+  onQueueSpotifyPlaylist,
+}: SpotifyViewProps) {
+  const [activeTab, setActiveTab] = useState<'single' | 'batch' | 'settings'>('single')
   
   // Single/Playlist tab state
   const [spotifyUrl, setSpotifyUrl] = useState('')
@@ -67,6 +103,11 @@ export function SpotifyView({ onQueueSpotifyJob, onQueueSpotifyPlaylist }: Spoti
   const [batchQuality, setBatchQuality] = useState('320k')
   const [batchSummary, setBatchSummary] = useState('')
   const [isBatchSubmitting, setIsBatchSubmitting] = useState(false)
+
+  // Clear feedback messages on mount
+  if (settingsSuccessMsg || settingsErrorMsg) {
+    onClearFeedback()
+  }
 
   const validateBatchInput = (input: string) => {
     const lines = input.split('\n').filter((line) => line.trim())
@@ -155,7 +196,7 @@ export function SpotifyView({ onQueueSpotifyJob, onQueueSpotifyPlaylist }: Spoti
             duration_s: 0,
             cover_url: oembedThumb,
             release_year: 0,
-            track_number: null,
+            track_number: undefined,
           })
           setPreviewPlaylist(null)
         }
@@ -362,6 +403,17 @@ export function SpotifyView({ onQueueSpotifyJob, onQueueSpotifyPlaylist }: Spoti
           }`}
         >
           Batch
+        </button>
+        <button
+          type="button"
+          onClick={() => setActiveTab('settings')}
+          className={`px-4 py-2 text-sm font-medium rounded-lg transition cursor-pointer ${
+            activeTab === 'settings'
+              ? 'bg-amber-500/10 text-amber-300 border border-amber-500/30'
+              : 'text-zinc-400 hover:text-zinc-200 hover:bg-zinc-800/40'
+          }`}
+        >
+          Settings
         </button>
       </div>
 
@@ -767,6 +819,135 @@ export function SpotifyView({ onQueueSpotifyJob, onQueueSpotifyPlaylist }: Spoti
                 Queue Batch ({batchValidation.valid.length})
               </button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* Settings Tab */}
+      {activeTab === 'settings' && (
+        <div className="space-y-5 animate-in fade-in duration-200">
+          <div className="bg-zinc-900/90 border border-amber-500/20 rounded-2xl p-5 shadow-xl space-y-5">
+            <h2 className="text-lg font-semibold text-zinc-100">Spotify Settings</h2>
+
+            {/* Output Folder */}
+            <div>
+              <label htmlFor="spotify-output-folder" className="block text-sm font-medium text-zinc-200 mb-2">
+                Output Folder
+              </label>
+              <input
+                id="spotify-output-folder"
+                type="text"
+                value={outputFolder}
+                onChange={(e) => setOutputFolder(e.target.value)}
+                className="w-full bg-zinc-950/80 border border-zinc-800 rounded-xl px-3.5 py-2.5 text-sm text-zinc-100 focus:outline-none focus:border-amber-500 focus:ring-1 focus:ring-amber-500/40"
+              />
+            </div>
+
+            {/* Max Concurrency */}
+            <div>
+              <label htmlFor="spotify-max-concurrency" className="block text-sm font-medium text-zinc-200 mb-2">
+                Max Concurrent Downloads
+              </label>
+              <input
+                id="spotify-max-concurrency"
+                type="number"
+                min="1"
+                max="10"
+                value={maxConcurrency}
+                onChange={(e) => setMaxConcurrency(Number(e.target.value))}
+                className="w-full bg-zinc-950/80 border border-zinc-800 rounded-xl px-3.5 py-2.5 text-sm text-zinc-100 focus:outline-none focus:border-amber-500 focus:ring-1 focus:ring-amber-500/40"
+              />
+            </div>
+
+            {/* Filename Template */}
+            <div>
+              <label htmlFor="spotify-filename-template" className="block text-sm font-medium text-zinc-200 mb-2">
+                Filename Template
+              </label>
+              <input
+                id="spotify-filename-template"
+                type="text"
+                value={filenameTemplate}
+                onChange={(e) => setFilenameTemplate(e.target.value)}
+                className="w-full bg-zinc-950/80 border border-zinc-800 rounded-xl px-3.5 py-2.5 text-sm text-zinc-100 font-mono text-xs focus:outline-none focus:border-amber-500 focus:ring-1 focus:ring-amber-500/40"
+              />
+              <p className="text-xs text-zinc-500 mt-1">
+                Use %(title)s, %(artist)s, %(album)s, %(ext)s
+              </p>
+            </div>
+
+            {/* Default Audio Format & Bitrate */}
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label htmlFor="spotify-settings-audio-format" className="block text-sm font-medium text-zinc-200 mb-2">
+                  Default Audio Format
+                </label>
+                <select
+                  id="spotify-settings-audio-format"
+                  value={settingsAudioFormat}
+                  onChange={(e) => setSettingsAudioFormat(e.target.value)}
+                  className="w-full bg-zinc-950/80 border border-zinc-800 rounded-xl px-3.5 py-2.5 text-sm text-zinc-100 focus:outline-none focus:border-amber-500 focus:ring-1 focus:ring-amber-500/40"
+                >
+                  <option value="mp3">MP3</option>
+                  <option value="flac">FLAC</option>
+                  <option value="m4a">M4A</option>
+                  <option value="opus">Opus</option>
+                  <option value="wav">WAV</option>
+                </select>
+              </div>
+
+              <div>
+                <label htmlFor="spotify-settings-audio-bitrate" className="block text-sm font-medium text-zinc-200 mb-2">
+                  Default Bitrate
+                </label>
+                <select
+                  id="spotify-settings-audio-bitrate"
+                  value={settingsAudioBitrate}
+                  onChange={(e) => setSettingsAudioBitrate(e.target.value)}
+                  className="w-full bg-zinc-950/80 border border-zinc-800 rounded-xl px-3.5 py-2.5 text-sm text-zinc-100 focus:outline-none focus:border-amber-500 focus:ring-1 focus:ring-amber-500/40"
+                >
+                  <option value="best">Best</option>
+                  <option value="320k">320k</option>
+                  <option value="256k">256k</option>
+                  <option value="192k">192k</option>
+                  <option value="128k">128k</option>
+                </select>
+              </div>
+            </div>
+
+            {/* Save Button */}
+            <div className="pt-3 border-t border-zinc-800/80">
+              <button
+                type="button"
+                onClick={onSaveSettings}
+                disabled={isSettingsSaving}
+                className="w-full inline-flex items-center justify-center gap-2 px-6 py-3 bg-gradient-to-r from-amber-500 via-amber-400 to-yellow-500 hover:brightness-110 active:scale-[0.98] disabled:opacity-50 disabled:pointer-events-none rounded-xl font-semibold text-sm text-zinc-950 transition shadow-gold-btn cursor-pointer"
+              >
+                {isSettingsSaving ? (
+                  <>
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                    Saving...
+                  </>
+                ) : (
+                  'Save Settings'
+                )}
+              </button>
+            </div>
+
+            {/* Feedback Messages */}
+            {settingsSuccessMsg && (
+              <div className="p-3.5 bg-emerald-950/40 border border-emerald-500/40 rounded-xl text-xs text-emerald-300 flex items-center gap-2.5">
+                <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+                <span>{settingsSuccessMsg}</span>
+              </div>
+            )}
+
+            {settingsErrorMsg && (
+              <div className="p-3.5 bg-rose-950/40 border border-rose-800/60 rounded-xl text-xs text-rose-300 flex items-center gap-2">
+                <AlertCircle className="w-4 h-4 text-rose-400 shrink-0" />
+                <span>{settingsErrorMsg}</span>
+              </div>
+            )}
           </div>
         </div>
       )}
