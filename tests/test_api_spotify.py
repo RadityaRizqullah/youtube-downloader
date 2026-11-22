@@ -93,7 +93,7 @@ async def test_spotify_playlist_endpoint_success():
         "track_count": 2,
         "tracks": [
             {
-                "url": "https://open.spotify.com/track/track1111111111111111",
+                "url": "https://open.spotify.com/track/1111111111111111111111",
                 "title": "Song One",
                 "artist": "Artist A",
                 "album": "Album A",
@@ -103,7 +103,7 @@ async def test_spotify_playlist_endpoint_success():
                 "track_number": 1,
             },
             {
-                "url": "https://open.spotify.com/track/track2222222222222222",
+                "url": "https://open.spotify.com/track/2222222222222222222222",
                 "title": "Song Two",
                 "artist": "Artist B",
                 "album": "Album B",
@@ -115,7 +115,7 @@ async def test_spotify_playlist_endpoint_success():
         ],
     }
 
-    with patch("youtube_downloader.main.extract_spotify_playlist_info", return_value=mock_manifest):
+    with patch("youtube_downloader.main.extract_spotify_playlist_metadata", return_value=mock_manifest):
         async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
             response = await client.get(
                 "/api/spotify/playlist",
@@ -131,18 +131,53 @@ async def test_spotify_playlist_endpoint_success():
 
 
 @pytest.mark.asyncio
+async def test_spotify_album_endpoint_success():
+    mock_manifest = {
+        "url": "https://open.spotify.com/album/5Z9iiGl2FcIfa3BMiv6OIw",
+        "title": "Random Access Memories",
+        "owner": "Daft Punk",
+        "cover_url": "https://i.scdn.co/image/ram.jpg",
+        "track_count": 1,
+        "tracks": [
+            {
+                "url": "https://open.spotify.com/track/1111111111111111111111",
+                "title": "Get Lucky",
+                "artist": "Daft Punk",
+                "album": "Random Access Memories",
+                "duration_s": 248,
+                "cover_url": "https://i.scdn.co/image/ram.jpg",
+                "release_year": 2013,
+                "track_number": 1,
+            }
+        ],
+    }
+
+    with patch("youtube_downloader.main.extract_spotify_playlist_metadata", return_value=mock_manifest):
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+            response = await client.get(
+                "/api/spotify/playlist",
+                params={"url": "https://open.spotify.com/album/5Z9iiGl2FcIfa3BMiv6OIw"},
+            )
+            assert response.status_code == 200
+            data = response.json()
+            assert data["title"] == "Random Access Memories"
+            assert data["owner"] == "Daft Punk"
+            assert data["track_count"] == 1
+
+
+@pytest.mark.asyncio
 async def test_multi_job_queue_expansion_for_spotify_playlist_selection():
     payload = {
         "videos": [
             {
-                "url": "https://open.spotify.com/track/track1111111111111111",
+                "url": "https://open.spotify.com/track/1111111111111111111111",
                 "title": "Song One",
                 "uploader": "Artist A",
                 "duration_s": 200,
                 "thumbnail": "https://i.scdn.co/image/cover1.jpg",
             },
             {
-                "url": "https://open.spotify.com/track/track2222222222222222",
+                "url": "https://open.spotify.com/track/2222222222222222222222",
                 "title": "Song Two",
                 "uploader": "Artist B",
                 "duration_s": 180,

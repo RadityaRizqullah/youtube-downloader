@@ -3,7 +3,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from youtube_downloader.spotify import (
-    extract_spotify_playlist_info,
+    extract_spotify_playlist_metadata,
     extract_spotify_track_info,
     is_valid_spotify_album_url,
     is_valid_spotify_collection_url,
@@ -84,7 +84,7 @@ def test_is_valid_spotify_playlist_and_album_urls():
     assert is_valid_spotify_collection_url("https://www.youtube.com/watch?v=dQw4w9WgXcQ") is False
 
 
-def test_extract_spotify_playlist_info_success():
+def test_extract_spotify_playlist_metadata_success():
     sample_spotdl_output = json.dumps([
         {
             "name": "Song One",
@@ -124,7 +124,7 @@ def test_extract_spotify_playlist_info_success():
 
     with patch("youtube_downloader.spotify.subprocess.run") as mock_run:
         mock_run.return_value = MagicMock(returncode=0, stdout=sample_spotdl_output, stderr="")
-        manifest = extract_spotify_playlist_info("https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M")
+        manifest = extract_spotify_playlist_metadata("https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M")
 
         assert manifest["title"] == "My Great Playlist"
         assert manifest["owner"] == "Curator User"
@@ -164,7 +164,7 @@ def test_extract_spotify_album_info_success():
 
     with patch("youtube_downloader.spotify.subprocess.run") as mock_run:
         mock_run.return_value = MagicMock(returncode=0, stdout=sample_spotdl_output, stderr="")
-        manifest = extract_spotify_playlist_info("https://open.spotify.com/album/5Z9iiGl2FcIfa3BMiv6OIw")
+        manifest = extract_spotify_playlist_metadata("https://open.spotify.com/album/5Z9iiGl2FcIfa3BMiv6OIw")
 
         assert manifest["title"] == "The Masterpiece"
         assert manifest["owner"] == "The Band"

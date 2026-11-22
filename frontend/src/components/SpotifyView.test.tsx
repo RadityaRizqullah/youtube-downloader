@@ -2,6 +2,36 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import { SpotifyView } from './SpotifyView'
 
+const mockPlaylistFixture = {
+  url: 'https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M',
+  title: 'Top Hits Playlist',
+  owner: 'Spotify Curators',
+  cover_url: 'https://i.scdn.co/image/playlist-cover.jpg',
+  track_count: 2,
+  tracks: [
+    {
+      url: 'https://open.spotify.com/track/track111111111111111122',
+      title: 'Hit Song 1',
+      artist: 'Pop Artist A',
+      album: 'Album 1',
+      duration_s: 180,
+      cover_url: 'https://i.scdn.co/image/track1.jpg',
+      release_year: 2023,
+      track_number: 1,
+    },
+    {
+      url: 'https://open.spotify.com/track/track222222222222222233',
+      title: 'Hit Song 2',
+      artist: 'Pop Artist B',
+      album: 'Album 2',
+      duration_s: 210,
+      cover_url: 'https://i.scdn.co/image/track2.jpg',
+      release_year: 2023,
+      track_number: 2,
+    },
+  ],
+}
+
 describe('SpotifyView Component', () => {
   beforeEach(() => {
     vi.restoreAllMocks()
@@ -109,39 +139,9 @@ describe('SpotifyView Component', () => {
   })
 
   it('fetches playlist manifest from /api/spotify/playlist, renders all tracks with titles, artists, durations, and checkboxes', async () => {
-    const mockPlaylist = {
-      url: 'https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M',
-      title: 'Top Hits Playlist',
-      owner: 'Spotify Curators',
-      cover_url: 'https://i.scdn.co/image/playlist-cover.jpg',
-      track_count: 2,
-      tracks: [
-        {
-          url: 'https://open.spotify.com/track/track111111111111111122',
-          title: 'Hit Song 1',
-          artist: 'Pop Artist A',
-          album: 'Album 1',
-          duration_s: 180,
-          cover_url: 'https://i.scdn.co/image/track1.jpg',
-          release_year: 2023,
-          track_number: 1,
-        },
-        {
-          url: 'https://open.spotify.com/track/track222222222222222233',
-          title: 'Hit Song 2',
-          artist: 'Pop Artist B',
-          album: 'Album 2',
-          duration_s: 210,
-          cover_url: 'https://i.scdn.co/image/track2.jpg',
-          release_year: 2023,
-          track_number: 2,
-        },
-      ],
-    }
-
     vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce({
       ok: true,
-      json: async () => mockPlaylist,
+      json: async () => mockPlaylistFixture,
     } as Response)
 
     render(<SpotifyView />)
@@ -176,39 +176,9 @@ describe('SpotifyView Component', () => {
   })
 
   it('allows toggling individual songs, select all, and deselect all', async () => {
-    const mockPlaylist = {
-      url: 'https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M',
-      title: 'Top Hits Playlist',
-      owner: 'Spotify Curators',
-      cover_url: 'https://i.scdn.co/image/playlist-cover.jpg',
-      track_count: 2,
-      tracks: [
-        {
-          url: 'https://open.spotify.com/track/track111111111111111122',
-          title: 'Hit Song 1',
-          artist: 'Pop Artist A',
-          album: 'Album 1',
-          duration_s: 180,
-          cover_url: 'https://i.scdn.co/image/track1.jpg',
-          release_year: 2023,
-          track_number: 1,
-        },
-        {
-          url: 'https://open.spotify.com/track/track222222222222222233',
-          title: 'Hit Song 2',
-          artist: 'Pop Artist B',
-          album: 'Album 2',
-          duration_s: 210,
-          cover_url: 'https://i.scdn.co/image/track2.jpg',
-          release_year: 2023,
-          track_number: 2,
-        },
-      ],
-    }
-
     vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce({
       ok: true,
-      json: async () => mockPlaylist,
+      json: async () => mockPlaylistFixture,
     } as Response)
 
     render(<SpotifyView />)
@@ -241,36 +211,6 @@ describe('SpotifyView Component', () => {
   })
 
   it('clicking Queue Selected submits selected tracks and reports notice', async () => {
-    const mockPlaylist = {
-      url: 'https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M',
-      title: 'Top Hits Playlist',
-      owner: 'Spotify Curators',
-      cover_url: 'https://i.scdn.co/image/playlist-cover.jpg',
-      track_count: 2,
-      tracks: [
-        {
-          url: 'https://open.spotify.com/track/track111111111111111122',
-          title: 'Hit Song 1',
-          artist: 'Pop Artist A',
-          album: 'Album 1',
-          duration_s: 180,
-          cover_url: 'https://i.scdn.co/image/track1.jpg',
-          release_year: 2023,
-          track_number: 1,
-        },
-        {
-          url: 'https://open.spotify.com/track/track222222222222222233',
-          title: 'Hit Song 2',
-          artist: 'Pop Artist B',
-          album: 'Album 2',
-          duration_s: 210,
-          cover_url: 'https://i.scdn.co/image/track2.jpg',
-          release_year: 2023,
-          track_number: 2,
-        },
-      ],
-    }
-
     const onQueuePlaylistMock = vi.fn().mockResolvedValue({
       total_queued: 2,
       total_submitted: 2,
@@ -279,7 +219,7 @@ describe('SpotifyView Component', () => {
 
     vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce({
       ok: true,
-      json: async () => mockPlaylist,
+      json: async () => mockPlaylistFixture,
     } as Response)
 
     render(<SpotifyView onQueueSpotifyPlaylist={onQueuePlaylistMock} />)

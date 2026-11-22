@@ -20,11 +20,12 @@ from youtube_downloader.extractor import (
 )
 from youtube_downloader.spotify import (
     SUPPORTED_SPOTIFY_FORMATS,
-    extract_spotify_playlist_info,
+    extract_spotify_playlist_metadata,
     extract_spotify_track_info,
     extract_spotify_track_metadata,
     is_valid_spotify_collection_url,
     is_valid_spotify_track_url,
+    resolve_spotify_format,
 )
 from youtube_downloader.models import DownloadJob, JobState, Settings
 from youtube_downloader.queue import QueueManager
@@ -264,7 +265,7 @@ async def get_spotify_playlist_endpoint(url: str = Query(..., description="Spoti
             detail="Invalid Spotify URL format. Only Spotify playlist or album URLs are supported.",
         )
     try:
-        data = await asyncio.to_thread(extract_spotify_playlist_info, url)
+        data = await asyncio.to_thread(extract_spotify_playlist_metadata, url)
         return SpotifyPlaylistMetadata(**data)
     except Exception as exc:
         raise HTTPException(status_code=400, detail=f"Failed to extract Spotify playlist metadata: {exc}")
@@ -281,8 +282,7 @@ async def create_job(payload: DownloadJobCreate, db: Session = Depends(get_db)):
     format_choice = payload.format
     if is_spot:
         audio_only = True
-        if format_choice not in SUPPORTED_SPOTIFY_FORMATS:
-            format_choice = "mp3"
+        format_choice = resolve_spotify_format(format_choice)
 
     if payload.start_time_s is not None or payload.end_time_s is not None:
         if is_spot:
@@ -387,12 +387,12 @@ async def create_playlist_jobs(payload: PlaylistDownloadRequest, db: Session = D
     failed: list[PlaylistDownloadError] = []
     total_submitted = 0
 
-    items = payload.tracks if payload.tracks else payload.videos
-    for item in items:
+    for item in payload.videos:
         url = item.url.strip()
-        if not url:
-            continue
         total_submitted += 1
+        if not url:
+            failed.append(PlaylistDownloadError(url=item.url, error="Empty URL"))
+            continue
         is_yt = is_valid_youtube_url(url)
         is_spot = is_valid_spotify_track_url(url)
         if not is_yt and not is_spot:
@@ -404,15 +404,14 @@ async def create_playlist_jobs(payload: PlaylistDownloadRequest, db: Session = D
         quality_choice = payload.quality
         if is_spot:
             audio_only = True
-            if format_choice not in SUPPORTED_SPOTIFY_FORMATS:
-                format_choice = "mp3"
+            format_choice = resolve_spotify_format(format_choice)
 
         job = DownloadJob(
             url=url,
             title=item.title,
-            uploader=item.uploader or item.artist,
+            uploader=item.uploader,
             duration_s=item.duration_s,
-            thumbnail=item.thumbnail or item.cover_url,
+            thumbnail=item.thumbnail,
             format=format_choice,
             quality=quality_choice,
             audio_only=audio_only,

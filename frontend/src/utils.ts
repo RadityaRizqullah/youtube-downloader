@@ -18,13 +18,13 @@ export function isValidYouTubeUrl(url: string): boolean {
 }
 
 const SPOTIFY_TRACK_REGEX =
-  /^(https?:\/\/open\.spotify\.com\/(intl-[a-z]{2}\/)?track\/|spotify:track:)([a-zA-Z0-9]+)(\?.*)?$/
+  /^(https?:\/\/open\.spotify\.com\/(intl-[a-z]{2}\/)?track\/|spotify:track:)([a-zA-Z0-9]{22})(\?.*)?$/
 
 const SPOTIFY_PLAYLIST_REGEX =
-  /^(https?:\/\/open\.spotify\.com\/(intl-[a-z]{2}\/)?playlist\/|spotify:playlist:)([a-zA-Z0-9]+)(\?.*)?$/
+  /^(https?:\/\/open\.spotify\.com\/(intl-[a-z]{2}\/)?playlist\/|spotify:playlist:)([a-zA-Z0-9]{22})(\?.*)?$/
 
 const SPOTIFY_ALBUM_REGEX =
-  /^(https?:\/\/open\.spotify\.com\/(intl-[a-z]{2}\/)?album\/|spotify:album:)([a-zA-Z0-9]+)(\?.*)?$/
+  /^(https?:\/\/open\.spotify\.com\/(intl-[a-z]{2}\/)?album\/|spotify:album:)([a-zA-Z0-9]{22})(\?.*)?$/
 
 export function isValidSpotifyTrackUrl(url: string): boolean {
   return SPOTIFY_TRACK_REGEX.test(url.trim())

@@ -173,13 +173,17 @@ export function SpotifyView({ onQueueSpotifyJob, onQueueSpotifyPlaylist }: Spoti
       }))
 
     try {
+      let queuedCount = selectedTracks.length
       if (onQueueSpotifyPlaylist) {
-        await onQueueSpotifyPlaylist({
+        const result = await onQueueSpotifyPlaylist({
           videos: selectedTracks,
           format,
           quality: chosenQuality,
           audio_only: true,
         })
+        if (result && typeof result.total_queued === 'number') {
+          queuedCount = result.total_queued
+        }
       } else {
         const res = await fetch('/api/jobs/playlist', {
           method: 'POST',
@@ -195,9 +199,13 @@ export function SpotifyView({ onQueueSpotifyJob, onQueueSpotifyPlaylist }: Spoti
           const errData = await res.json().catch(() => ({}))
           throw new Error(errData.detail || 'Failed to queue Spotify playlist')
         }
+        const data = await res.json()
+        if (typeof data.total_queued === 'number') {
+          queuedCount = data.total_queued
+        }
       }
       setQueueNotice(
-        `Queued ${selectedTracks.length} Spotify tracks for download (${format.toUpperCase()} • ${chosenQuality}).`
+        `Queued ${queuedCount} Spotify track${queuedCount === 1 ? '' : 's'} for download (${format.toUpperCase()} • ${chosenQuality}).`
       )
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Failed to queue Spotify playlist'

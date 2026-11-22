@@ -11,17 +11,21 @@ import asyncio
 from youtube_downloader.ws import manager
 
 SPOTIFY_TRACK_PATTERN = re.compile(
-    r"^(https?://open\.spotify\.com/(intl-[a-z]{2}/)?track/|spotify:track:)([a-zA-Z0-9]+)(\?.*)?$"
+    r"^(https?://open\.spotify\.com/(intl-[a-z]{2}/)?track/|spotify:track:)([a-zA-Z0-9]{22})(\?.*)?$"
 )
 SPOTIFY_PLAYLIST_PATTERN = re.compile(
-    r"^(https?://open\.spotify\.com/(intl-[a-z]{2}/)?playlist/|spotify:playlist:)([a-zA-Z0-9]+)(\?.*)?$"
+    r"^(https?://open\.spotify\.com/(intl-[a-z]{2}/)?playlist/|spotify:playlist:)([a-zA-Z0-9]{22})(\?.*)?$"
 )
 SPOTIFY_ALBUM_PATTERN = re.compile(
-    r"^(https?://open\.spotify\.com/(intl-[a-z]{2}/)?album/|spotify:album:)([a-zA-Z0-9]+)(\?.*)?$"
+    r"^(https?://open\.spotify\.com/(intl-[a-z]{2}/)?album/|spotify:album:)([a-zA-Z0-9]{22})(\?.*)?$"
 )
 
 SUPPORTED_SPOTIFY_FORMATS = ("mp3", "flac", "m4a", "opus", "wav")
 SUPPORTED_SPOTIFY_BITRATES = ("320k", "256k", "192k", "128k")
+
+
+def resolve_spotify_format(fmt: str) -> str:
+    return fmt if fmt in SUPPORTED_SPOTIFY_FORMATS else "mp3"
 
 
 def is_valid_spotify_track_url(url: str) -> bool:
@@ -185,7 +189,7 @@ def extract_spotify_playlist_metadata(url: str) -> dict[str, Any]:
             title = song_list.get("name") or ""
             owner = song_list.get("author") or song_list.get("owner") or ""
         if not title:
-            title = first.get("album_name") or "Spotify Playlist"
+            title = "Spotify Playlist"
         if not owner:
             owner = first.get("artist") or "Spotify"
 
@@ -199,9 +203,6 @@ def extract_spotify_playlist_metadata(url: str) -> dict[str, Any]:
         "track_count": len(tracks),
         "tracks": tracks,
     }
-
-
-extract_spotify_playlist_info = extract_spotify_playlist_metadata
 
 
 # ponytail: CLI subprocess wrapper with stdout regex; upgrade to spotdl daemon if process spawning latency is high
