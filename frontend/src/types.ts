@@ -39,3 +39,12 @@ export interface TrackMetadata {
 }
 
 export type SpotifyTrackMetadata = TrackMetadata
+
+export interface SpotifyPlaylistMetadata {
+  url: string
+  title: string
+  owner: string
+  cover_url: string
+  track_count: number
+  tracks: TrackMetadata[]
+}

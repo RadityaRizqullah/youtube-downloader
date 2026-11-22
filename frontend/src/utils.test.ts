@@ -2,6 +2,11 @@ import { describe, it, expect } from 'vitest'
 import {
   isValidYouTubeUrl,
   isPlaylistUrl,
+  isValidSpotifyTrackUrl,
+  isValidSpotifyPlaylistUrl,
+  isValidSpotifyAlbumUrl,
+  isValidSpotifyCollectionUrl,
+  isValidSpotifyUrl,
   formatDuration,
   formatBytes,
   validateBatchUrls,
@@ -142,5 +147,39 @@ describe('validateBatchUrls', () => {
     expect(result.invalidEntries[0].lineNumber).toBe(2)
     expect(result.invalidEntries[0].error).toBe('Invalid YouTube URL format')
     expect(result.invalidEntries[1].lineNumber).toBe(3)
+  })
+})
+
+describe('Spotify URL validation', () => {
+  it('validates spotify track urls', () => {
+    expect(isValidSpotifyTrackUrl('https://open.spotify.com/track/4cOdK2wGLETKBW3PvgPWqT')).toBe(true)
+    expect(isValidSpotifyTrackUrl('https://open.spotify.com/intl-fr/track/4cOdK2wGLETKBW3PvgPWqT?si=123')).toBe(true)
+    expect(isValidSpotifyTrackUrl('spotify:track:4cOdK2wGLETKBW3PvgPWqT')).toBe(true)
+    expect(isValidSpotifyTrackUrl('https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M')).toBe(false)
+  })
+
+  it('validates spotify playlist urls', () => {
+    expect(isValidSpotifyPlaylistUrl('https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M')).toBe(true)
+    expect(isValidSpotifyPlaylistUrl('https://open.spotify.com/intl-de/playlist/37i9dQZF1DXcBWIGoYBM5M?si=abc')).toBe(true)
+    expect(isValidSpotifyPlaylistUrl('spotify:playlist:37i9dQZF1DXcBWIGoYBM5M')).toBe(true)
+    expect(isValidSpotifyPlaylistUrl('https://open.spotify.com/track/4cOdK2wGLETKBW3PvgPWqT')).toBe(false)
+  })
+
+  it('validates spotify album urls', () => {
+    expect(isValidSpotifyAlbumUrl('https://open.spotify.com/album/5Z9iiGl2FcIfa3BMiv6OIw')).toBe(true)
+    expect(isValidSpotifyAlbumUrl('https://open.spotify.com/intl-es/album/5Z9iiGl2FcIfa3BMiv6OIw?si=xyz')).toBe(true)
+    expect(isValidSpotifyAlbumUrl('spotify:album:5Z9iiGl2FcIfa3BMiv6OIw')).toBe(true)
+    expect(isValidSpotifyAlbumUrl('https://open.spotify.com/track/4cOdK2wGLETKBW3PvgPWqT')).toBe(false)
+  })
+
+  it('validates collection and general spotify urls', () => {
+    expect(isValidSpotifyCollectionUrl('https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M')).toBe(true)
+    expect(isValidSpotifyCollectionUrl('https://open.spotify.com/album/5Z9iiGl2FcIfa3BMiv6OIw')).toBe(true)
+    expect(isValidSpotifyCollectionUrl('https://open.spotify.com/track/4cOdK2wGLETKBW3PvgPWqT')).toBe(false)
+
+    expect(isValidSpotifyUrl('https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M')).toBe(true)
+    expect(isValidSpotifyUrl('https://open.spotify.com/album/5Z9iiGl2FcIfa3BMiv6OIw')).toBe(true)
+    expect(isValidSpotifyUrl('https://open.spotify.com/track/4cOdK2wGLETKBW3PvgPWqT')).toBe(true)
+    expect(isValidSpotifyUrl('https://youtube.com/watch?v=123')).toBe(false)
   })
 })

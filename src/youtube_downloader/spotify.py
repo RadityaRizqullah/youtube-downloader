@@ -11,7 +11,13 @@ import asyncio
 from youtube_downloader.ws import manager
 
 SPOTIFY_TRACK_PATTERN = re.compile(
-    r"^(https?://open\.spotify\.com/(intl-[a-z]{2}/)?track/|spotify:track:)([a-zA-Z0-9]{22})(\?.*)?$"
+    r"^(https?://open\.spotify\.com/(intl-[a-z]{2}/)?track/|spotify:track:)([a-zA-Z0-9]+)(\?.*)?$"
+)
+SPOTIFY_PLAYLIST_PATTERN = re.compile(
+    r"^(https?://open\.spotify\.com/(intl-[a-z]{2}/)?playlist/|spotify:playlist:)([a-zA-Z0-9]+)(\?.*)?$"
+)
+SPOTIFY_ALBUM_PATTERN = re.compile(
+    r"^(https?://open\.spotify\.com/(intl-[a-z]{2}/)?album/|spotify:album:)([a-zA-Z0-9]+)(\?.*)?$"
 )
 
 SUPPORTED_SPOTIFY_FORMATS = ("mp3", "flac", "m4a", "opus", "wav")
@@ -20,6 +26,19 @@ SUPPORTED_SPOTIFY_BITRATES = ("320k", "256k", "192k", "128k")
 
 def is_valid_spotify_track_url(url: str) -> bool:
     return bool(SPOTIFY_TRACK_PATTERN.match(url.strip()))
+
+
+def is_valid_spotify_playlist_url(url: str) -> bool:
+    return bool(SPOTIFY_PLAYLIST_PATTERN.match(url.strip()))
+
+
+def is_valid_spotify_album_url(url: str) -> bool:
+    return bool(SPOTIFY_ALBUM_PATTERN.match(url.strip()))
+
+
+def is_valid_spotify_collection_url(url: str) -> bool:
+    u = url.strip()
+    return bool(SPOTIFY_PLAYLIST_PATTERN.match(u) or SPOTIFY_ALBUM_PATTERN.match(u))
 
 
 def get_spotdl_binary() -> str:
@@ -101,6 +120,88 @@ def extract_spotify_track_metadata(url: str) -> dict[str, Any]:
 
 
 extract_spotify_track_info = extract_spotify_track_metadata
+
+
+# ponytail: save to stdout parse JSON directly; upgrade to cached tokenized spotipy client if rate limits hit
+def extract_spotify_playlist_metadata(url: str) -> dict[str, Any]:
+    if not is_valid_spotify_collection_url(url):
+        raise ValueError("Invalid Spotify playlist or album URL format")
+
+    cmd = [get_spotdl_binary(), "save", url, "--save-file", "-"]
+    try:
+        res = subprocess.run(
+            cmd,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            check=False,
+        )
+    except FileNotFoundError:
+        raise ValueError("SpotDL binary not found. Please install SpotDL via uv tool install spotdl.")
+
+    if res.returncode != 0:
+        raise ValueError(f"SpotDL failed to fetch metadata: {res.stderr.strip() or 'Unknown error'}")
+
+    raw = res.stdout.strip()
+    idx = raw.find("[")
+    last_idx = raw.rfind("]")
+    if idx == -1 or last_idx == -1 or last_idx < idx:
+        raise ValueError("No JSON metadata found in SpotDL output")
+
+    try:
+        data = json.loads(raw[idx : last_idx + 1])
+    except Exception as exc:
+        raise ValueError(f"Failed to parse SpotDL metadata JSON: {exc}")
+
+    if not isinstance(data, list) or len(data) == 0:
+        raise ValueError("Empty or invalid playlist/album metadata returned by SpotDL")
+
+    tracks = []
+    for item in data:
+        if not isinstance(item, dict):
+            continue
+        tracks.append({
+            "url": item.get("url") or "",
+            "title": item.get("name") or "Unknown Title",
+            "artist": item.get("artist") or (item.get("artists") and item["artists"][0]) or "Unknown Artist",
+            "album": item.get("album_name") or "Unknown Album",
+            "duration_s": int(item.get("duration") or 0),
+            "cover_url": item.get("cover_url") or "",
+            "release_year": int(item.get("year") or 0),
+            "track_number": item.get("track_number"),
+        })
+
+    first = data[0] if data else {}
+    is_album = is_valid_spotify_album_url(url)
+
+    title = ""
+    owner = ""
+    if is_album:
+        title = first.get("album_name") or "Spotify Album"
+        owner = first.get("album_artist") or first.get("artist") or "Unknown Artist"
+    else:
+        song_list = first.get("song_list")
+        if isinstance(song_list, dict):
+            title = song_list.get("name") or ""
+            owner = song_list.get("author") or song_list.get("owner") or ""
+        if not title:
+            title = first.get("album_name") or "Spotify Playlist"
+        if not owner:
+            owner = first.get("artist") or "Spotify"
+
+    cover_url = next((t["cover_url"] for t in tracks if t.get("cover_url")), "")
+
+    return {
+        "url": url,
+        "title": title,
+        "owner": owner,
+        "cover_url": cover_url,
+        "track_count": len(tracks),
+        "tracks": tracks,
+    }
+
+
+extract_spotify_playlist_info = extract_spotify_playlist_metadata
 
 
 # ponytail: CLI subprocess wrapper with stdout regex; upgrade to spotdl daemon if process spawning latency is high

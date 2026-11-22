@@ -73,3 +73,109 @@ async def test_create_spotify_download_job_persists_in_queue():
                 mock_enqueue.assert_called_once_with(str(persisted.id))
             finally:
                 db.close()
+
+
+@pytest.mark.asyncio
+async def test_spotify_playlist_endpoint_invalid_url():
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        response = await client.get("/api/spotify/playlist", params={"url": "https://invalid.com/playlist"})
+        assert response.status_code == 400
+        assert "Invalid Spotify URL" in response.json()["detail"]
+
+
+@pytest.mark.asyncio
+async def test_spotify_playlist_endpoint_success():
+    mock_manifest = {
+        "url": "https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M",
+        "title": "Today's Top Hits",
+        "owner": "Spotify",
+        "cover_url": "https://i.scdn.co/image/cover.jpg",
+        "track_count": 2,
+        "tracks": [
+            {
+                "url": "https://open.spotify.com/track/track1111111111111111",
+                "title": "Song One",
+                "artist": "Artist A",
+                "album": "Album A",
+                "duration_s": 200,
+                "cover_url": "https://i.scdn.co/image/cover.jpg",
+                "release_year": 2024,
+                "track_number": 1,
+            },
+            {
+                "url": "https://open.spotify.com/track/track2222222222222222",
+                "title": "Song Two",
+                "artist": "Artist B",
+                "album": "Album B",
+                "duration_s": 180,
+                "cover_url": "https://i.scdn.co/image/cover.jpg",
+                "release_year": 2024,
+                "track_number": 2,
+            },
+        ],
+    }
+
+    with patch("youtube_downloader.main.extract_spotify_playlist_info", return_value=mock_manifest):
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+            response = await client.get(
+                "/api/spotify/playlist",
+                params={"url": "https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M"},
+            )
+            assert response.status_code == 200
+            data = response.json()
+            assert data["title"] == "Today's Top Hits"
+            assert data["track_count"] == 2
+            assert len(data["tracks"]) == 2
+            assert data["tracks"][0]["title"] == "Song One"
+            assert data["tracks"][1]["artist"] == "Artist B"
+
+
+@pytest.mark.asyncio
+async def test_multi_job_queue_expansion_for_spotify_playlist_selection():
+    payload = {
+        "videos": [
+            {
+                "url": "https://open.spotify.com/track/track1111111111111111",
+                "title": "Song One",
+                "uploader": "Artist A",
+                "duration_s": 200,
+                "thumbnail": "https://i.scdn.co/image/cover1.jpg",
+            },
+            {
+                "url": "https://open.spotify.com/track/track2222222222222222",
+                "title": "Song Two",
+                "uploader": "Artist B",
+                "duration_s": 180,
+                "thumbnail": "https://i.scdn.co/image/cover2.jpg",
+            },
+        ],
+        "format": "mp3",
+        "quality": "320k",
+        "audio_only": True,
+    }
+
+    with patch("youtube_downloader.main.queue_manager.enqueue") as mock_enqueue:
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+            response = await client.post("/api/jobs/playlist", json=payload)
+            assert response.status_code == 201
+            data = response.json()
+            assert data["total_submitted"] == 2
+            assert data["total_queued"] == 2
+            assert data["total_failed"] == 0
+            assert len(data["queued"]) == 2
+
+            job_ids = [j["id"] for j in data["queued"]]
+            assert len(job_ids) == 2
+            assert mock_enqueue.call_count == 2
+
+            db = SessionLocal()
+            try:
+                for j in data["queued"]:
+                    db_job = db.query(DownloadJob).filter(DownloadJob.id == j["id"]).first()
+                    assert db_job is not None
+                    assert db_job.audio_only is True
+                    assert db_job.format == "mp3"
+                    assert db_job.state == JobState.PENDING.value
+            finally:
+                db.close()
+

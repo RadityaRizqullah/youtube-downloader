@@ -20,8 +20,10 @@ from youtube_downloader.extractor import (
 )
 from youtube_downloader.spotify import (
     SUPPORTED_SPOTIFY_FORMATS,
+    extract_spotify_playlist_info,
     extract_spotify_track_info,
     extract_spotify_track_metadata,
+    is_valid_spotify_collection_url,
     is_valid_spotify_track_url,
 )
 from youtube_downloader.models import DownloadJob, JobState, Settings
@@ -39,6 +41,7 @@ from youtube_downloader.schemas import (
     PlaylistMetadata,
     SettingsRead,
     SettingsUpdate,
+    SpotifyPlaylistMetadata,
     SpotifyTrackMetadata,
     TrackMetadata,
     VideoMetadata,
@@ -253,6 +256,20 @@ async def get_spotify_track_metadata_endpoint(url: str = Query(..., description=
         raise HTTPException(status_code=400, detail=f"Failed to extract Spotify metadata: {exc}")
 
 
+@app.get("/api/spotify/playlist", response_model=SpotifyPlaylistMetadata)
+async def get_spotify_playlist_endpoint(url: str = Query(..., description="Spotify playlist or album URL")):
+    if not is_valid_spotify_collection_url(url):
+        raise HTTPException(
+            status_code=400,
+            detail="Invalid Spotify URL format. Only Spotify playlist or album URLs are supported.",
+        )
+    try:
+        data = await asyncio.to_thread(extract_spotify_playlist_info, url)
+        return SpotifyPlaylistMetadata(**data)
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=f"Failed to extract Spotify playlist metadata: {exc}")
+
+
 @app.post("/api/jobs", response_model=DownloadJobRead, status_code=status.HTTP_201_CREATED)
 async def create_job(payload: DownloadJobCreate, db: Session = Depends(get_db)):
     is_yt = is_valid_youtube_url(payload.url)
@@ -370,24 +387,35 @@ async def create_playlist_jobs(payload: PlaylistDownloadRequest, db: Session = D
     failed: list[PlaylistDownloadError] = []
     total_submitted = 0
 
-    for video in payload.videos:
-        url = video.url.strip()
+    items = payload.tracks if payload.tracks else payload.videos
+    for item in items:
+        url = item.url.strip()
         if not url:
             continue
         total_submitted += 1
-        if not is_valid_youtube_url(url):
-            failed.append(PlaylistDownloadError(url=url, error="Invalid YouTube URL format"))
+        is_yt = is_valid_youtube_url(url)
+        is_spot = is_valid_spotify_track_url(url)
+        if not is_yt and not is_spot:
+            failed.append(PlaylistDownloadError(url=url, error="Invalid URL format. Must be YouTube or Spotify track URL"))
             continue
+
+        audio_only = payload.audio_only
+        format_choice = payload.format
+        quality_choice = payload.quality
+        if is_spot:
+            audio_only = True
+            if format_choice not in SUPPORTED_SPOTIFY_FORMATS:
+                format_choice = "mp3"
 
         job = DownloadJob(
             url=url,
-            title=video.title,
-            uploader=video.uploader,
-            duration_s=video.duration_s,
-            thumbnail=video.thumbnail,
-            format=payload.format,
-            quality=payload.quality,
-            audio_only=payload.audio_only,
+            title=item.title,
+            uploader=item.uploader or item.artist,
+            duration_s=item.duration_s,
+            thumbnail=item.thumbnail or item.cover_url,
+            format=format_choice,
+            quality=quality_choice,
+            audio_only=audio_only,
             state=JobState.PENDING.value,
             progress=0.0,
         )

@@ -929,6 +929,23 @@ export default function App() {
               setJobs((prev) => [job, ...prev.filter((j) => j.id !== job.id)])
               return job
             }}
+            onQueueSpotifyPlaylist={async (playlistData) => {
+              const res = await fetch('/api/jobs/playlist', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(playlistData),
+              })
+              if (!res.ok) {
+                const err = await res.json().catch(() => ({}))
+                throw new Error(err.detail || 'Failed to queue Spotify playlist')
+              }
+              const data = await res.json()
+              if (data.queued && data.queued.length > 0) {
+                const newIds = new Set(data.queued.map((q: DownloadJob) => q.id))
+                setJobs((prev) => [...data.queued, ...prev.filter((j) => !newIds.has(j.id))])
+              }
+              return data
+            }}
           />
         ) : (
           <YouTubeView

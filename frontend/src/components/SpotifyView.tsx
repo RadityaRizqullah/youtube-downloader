@@ -2,15 +2,23 @@ import { useState } from 'react'
 import {
   AlertCircle,
   CheckCircle2,
+  CheckSquare,
   Disc,
   Download,
   Eye,
   FileAudio,
+  ListMusic,
   Loader2,
   Sliders,
+  Square,
 } from 'lucide-react'
-import { formatDuration, isValidSpotifyTrackUrl } from '../utils'
-import type { TrackMetadata } from '../types'
+import {
+  formatDuration,
+  isValidSpotifyAlbumUrl,
+  isValidSpotifyCollectionUrl,
+  isValidSpotifyUrl,
+} from '../utils'
+import type { SpotifyPlaylistMetadata, TrackMetadata } from '../types'
 
 interface SpotifyViewProps {
   onQueueSpotifyJob?: (jobData: {
@@ -23,9 +31,21 @@ interface SpotifyViewProps {
     quality: string
     audio_only: boolean
   }) => Promise<any> | void
+  onQueueSpotifyPlaylist?: (playlistData: {
+    videos: Array<{
+      url: string
+      title?: string
+      uploader?: string
+      duration_s?: number
+      thumbnail?: string
+    }>
+    format: string
+    quality: string
+    audio_only: boolean
+  }) => Promise<any> | void
 }
 
-export function SpotifyView({ onQueueSpotifyJob }: SpotifyViewProps) {
+export function SpotifyView({ onQueueSpotifyJob, onQueueSpotifyPlaylist }: SpotifyViewProps) {
   const [spotifyUrl, setSpotifyUrl] = useState('')
   const [urlError, setUrlError] = useState('')
   const [extractError, setExtractError] = useState('')
@@ -34,16 +54,20 @@ export function SpotifyView({ onQueueSpotifyJob }: SpotifyViewProps) {
   const [format, setFormat] = useState('mp3')
   const [quality, setQuality] = useState('320k')
   const [previewTrack, setPreviewTrack] = useState<TrackMetadata | null>(null)
+  const [previewPlaylist, setPreviewPlaylist] = useState<SpotifyPlaylistMetadata | null>(null)
+  const [selectedTrackIndices, setSelectedTrackIndices] = useState<Set<number>>(new Set())
   const [queueNotice, setQueueNotice] = useState('')
 
   const handlePreview = async () => {
     const trimmed = spotifyUrl.trim()
     if (!trimmed) {
-      setUrlError('Spotify track URL is required')
+      setUrlError('Spotify track or playlist URL is required')
       return
     }
-    if (!isValidSpotifyTrackUrl(trimmed)) {
-      setUrlError('Invalid Spotify track URL. Please enter a track link (e.g., https://open.spotify.com/track/...)')
+    if (!isValidSpotifyUrl(trimmed)) {
+      setUrlError(
+        'Invalid Spotify track URL. Please enter a valid Spotify track, playlist, or album link (e.g., https://open.spotify.com/...)'
+      )
       return
     }
     setUrlError('')
@@ -52,22 +76,35 @@ export function SpotifyView({ onQueueSpotifyJob }: SpotifyViewProps) {
     setIsInspecting(true)
 
     try {
-      const res = await fetch(`/api/spotify/info?url=${encodeURIComponent(trimmed)}`)
-      if (!res.ok) {
-        const errData = await res.json().catch(() => ({}))
-        throw new Error(errData.detail || 'Failed to fetch Spotify track metadata')
+      if (isValidSpotifyCollectionUrl(trimmed)) {
+        const res = await fetch(`/api/spotify/playlist?url=${encodeURIComponent(trimmed)}`)
+        if (!res.ok) {
+          const errData = await res.json().catch(() => ({}))
+          throw new Error(errData.detail || 'Failed to fetch Spotify playlist metadata')
+        }
+        const data: SpotifyPlaylistMetadata = await res.json()
+        setPreviewPlaylist(data)
+        setPreviewTrack(null)
+        setSelectedTrackIndices(new Set(data.tracks.map((_, i) => i)))
+      } else {
+        const res = await fetch(`/api/spotify/info?url=${encodeURIComponent(trimmed)}`)
+        if (!res.ok) {
+          const errData = await res.json().catch(() => ({}))
+          throw new Error(errData.detail || 'Failed to fetch Spotify track metadata')
+        }
+        const data: TrackMetadata = await res.json()
+        setPreviewTrack(data)
+        setPreviewPlaylist(null)
       }
-      const data: TrackMetadata = await res.json()
-      setPreviewTrack(data)
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'Error fetching track info'
+      const msg = err instanceof Error ? err.message : 'Error fetching Spotify info'
       setExtractError(msg)
     } finally {
       setIsInspecting(false)
     }
   }
 
-  const handleQueueSpotify = async () => {
+  const handleQueueSpotifyTrack = async () => {
     if (!previewTrack) return
     setIsQueueing(true)
     setExtractError('')
@@ -98,19 +135,91 @@ export function SpotifyView({ onQueueSpotifyJob }: SpotifyViewProps) {
     }
   }
 
+  const handleToggleTrack = (index: number) => {
+    setSelectedTrackIndices((prev) => {
+      const next = new Set(prev)
+      if (next.has(index)) {
+        next.delete(index)
+      } else {
+        next.add(index)
+      }
+      return next
+    })
+  }
+
+  const handleSelectAll = () => {
+    if (!previewPlaylist) return
+    setSelectedTrackIndices(new Set(previewPlaylist.tracks.map((_, i) => i)))
+  }
+
+  const handleDeselectAll = () => {
+    setSelectedTrackIndices(new Set())
+  }
+
+  const handleQueueSpotifyPlaylist = async () => {
+    if (!previewPlaylist || selectedTrackIndices.size === 0) return
+    setIsQueueing(true)
+    setExtractError('')
+
+    const chosenQuality = format === 'flac' || format === 'wav' ? 'best' : quality
+    const selectedTracks = previewPlaylist.tracks
+      .filter((_, i) => selectedTrackIndices.has(i))
+      .map((t) => ({
+        url: t.url,
+        title: t.title,
+        uploader: t.artist,
+        duration_s: t.duration_s,
+        thumbnail: t.cover_url || previewPlaylist.cover_url,
+      }))
+
+    try {
+      if (onQueueSpotifyPlaylist) {
+        await onQueueSpotifyPlaylist({
+          videos: selectedTracks,
+          format,
+          quality: chosenQuality,
+          audio_only: true,
+        })
+      } else {
+        const res = await fetch('/api/jobs/playlist', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            videos: selectedTracks,
+            format,
+            quality: chosenQuality,
+            audio_only: true,
+          }),
+        })
+        if (!res.ok) {
+          const errData = await res.json().catch(() => ({}))
+          throw new Error(errData.detail || 'Failed to queue Spotify playlist')
+        }
+      }
+      setQueueNotice(
+        `Queued ${selectedTracks.length} Spotify tracks for download (${format.toUpperCase()} • ${chosenQuality}).`
+      )
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Failed to queue Spotify playlist'
+      setExtractError(msg)
+    } finally {
+      setIsQueueing(false)
+    }
+  }
+
   return (
     <div className="space-y-5 animate-in fade-in duration-200">
       {/* URL Input Form */}
       <div className="bg-zinc-900/90 border border-amber-500/20 rounded-2xl p-5 shadow-xl space-y-4">
         <label htmlFor="spotify-url" className="block text-sm font-medium text-zinc-200">
-          Spotify Track URL
+          Spotify Track URL or Playlist / Album
         </label>
         <div className="flex gap-2">
           <div className="relative flex-1">
             <input
               id="spotify-url"
               type="text"
-              placeholder="Paste Spotify track link (e.g., https://open.spotify.com/track/...)"
+              placeholder="Paste Spotify track, playlist, or album link (e.g., https://open.spotify.com/...)"
               value={spotifyUrl}
               onChange={(e) => {
                 setSpotifyUrl(e.target.value)
@@ -200,7 +309,7 @@ export function SpotifyView({ onQueueSpotifyJob }: SpotifyViewProps) {
         </div>
       </div>
 
-      {/* Spotify Track Preview Card */}
+      {/* Spotify Single Track Preview Card */}
       {previewTrack && (
         <div className="bg-zinc-900/90 border border-amber-500/30 rounded-2xl overflow-hidden shadow-2xl animate-in fade-in duration-200">
           <div className="sm:flex">
@@ -242,7 +351,7 @@ export function SpotifyView({ onQueueSpotifyJob }: SpotifyViewProps) {
 
                 <button
                   type="button"
-                  onClick={handleQueueSpotify}
+                  onClick={handleQueueSpotifyTrack}
                   disabled={isQueueing}
                   className="inline-flex items-center gap-2 px-6 py-2.5 bg-gradient-to-r from-amber-500 via-amber-400 to-yellow-500 hover:brightness-110 active:scale-[0.98] disabled:opacity-50 disabled:pointer-events-none rounded-xl font-semibold text-sm text-zinc-950 transition shadow-gold-btn cursor-pointer"
                 >
@@ -255,6 +364,128 @@ export function SpotifyView({ onQueueSpotifyJob }: SpotifyViewProps) {
                 </button>
               </div>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* Spotify Playlist / Album Manifest Card */}
+      {previewPlaylist && (
+        <div className="bg-zinc-900/90 border border-amber-500/30 rounded-2xl overflow-hidden shadow-2xl animate-in fade-in duration-200">
+          {/* Header Preview */}
+          <div className="p-5 border-b border-zinc-800/80 flex flex-col sm:flex-row items-center sm:items-start gap-4">
+            {previewPlaylist.cover_url ? (
+              <div className="relative w-28 h-28 rounded-xl overflow-hidden shrink-0 border border-zinc-800 shadow-xl">
+                <img
+                  src={previewPlaylist.cover_url}
+                  alt={previewPlaylist.title}
+                  className="w-full h-full object-cover"
+                />
+                <div className="absolute inset-0 bg-black/30 flex items-center justify-center">
+                  <ListMusic className="w-8 h-8 text-amber-400" />
+                </div>
+              </div>
+            ) : (
+              <div className="w-28 h-28 rounded-xl bg-zinc-950 border border-zinc-800 flex items-center justify-center text-amber-400 shrink-0">
+                <ListMusic className="w-10 h-10" />
+              </div>
+            )}
+
+            <div className="flex-1 text-center sm:text-left space-y-1">
+              <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-amber-500/10 border border-amber-500/30 text-amber-300 text-[10px] font-mono uppercase tracking-wider">
+                {isValidSpotifyAlbumUrl(previewPlaylist.url) ? 'Spotify Album' : 'Spotify Playlist'}
+              </div>
+              <h2 className="text-xl font-bold text-zinc-100">{previewPlaylist.title}</h2>
+              <p className="text-sm text-zinc-400">{previewPlaylist.owner}</p>
+              <p className="text-xs text-zinc-500 font-mono pt-1">
+                {previewPlaylist.track_count} tracks in manifest
+              </p>
+            </div>
+
+            {/* Selection actions & counter */}
+            <div className="flex flex-col items-center sm:items-end gap-2 shrink-0">
+              <div className="text-xs font-mono text-amber-400">
+                {selectedTrackIndices.size} of {previewPlaylist.tracks.length} selected
+              </div>
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={handleSelectAll}
+                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-xs text-zinc-200 border border-zinc-700 transition cursor-pointer"
+                >
+                  <CheckSquare className="w-3.5 h-3.5 text-amber-400" />
+                  Select All
+                </button>
+                <button
+                  type="button"
+                  onClick={handleDeselectAll}
+                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-xs text-zinc-200 border border-zinc-700 transition cursor-pointer"
+                >
+                  <Square className="w-3.5 h-3.5 text-zinc-400" />
+                  Deselect All
+                </button>
+              </div>
+            </div>
+          </div>
+
+          {/* Track Listing with Checkboxes */}
+          <div className="max-h-96 overflow-y-auto divide-y divide-zinc-800/60 bg-zinc-950/40">
+            {previewPlaylist.tracks.map((track, idx) => {
+              const isSelected = selectedTrackIndices.has(idx)
+              return (
+                <div
+                  key={track.url || idx}
+                  onClick={() => handleToggleTrack(idx)}
+                  className={`flex items-center gap-3.5 px-4 py-3 hover:bg-zinc-800/40 transition cursor-pointer ${
+                    isSelected ? 'bg-amber-500/[0.03]' : 'opacity-60'
+                  }`}
+                >
+                  <input
+                    type="checkbox"
+                    id={`spotify-track-${idx}`}
+                    aria-label={`Select ${track.title}`}
+                    checked={isSelected}
+                    onChange={() => handleToggleTrack(idx)}
+                    onClick={(e) => e.stopPropagation()}
+                    className="w-4 h-4 rounded border-zinc-700 bg-zinc-900 text-amber-500 focus:ring-amber-500/40 cursor-pointer"
+                  />
+                  <div className="text-xs font-mono text-zinc-500 w-6 text-center shrink-0">
+                    {track.track_number ?? idx + 1}
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <p className="text-sm font-medium text-zinc-200 truncate">{track.title}</p>
+                    <p className="text-xs text-zinc-400 truncate">{track.artist}</p>
+                  </div>
+                  <div className="text-xs font-mono text-zinc-400 shrink-0">
+                    {formatDuration(track.duration_s)}
+                  </div>
+                </div>
+              )
+            })}
+          </div>
+
+          {/* Queue Selection Footer */}
+          <div className="p-4 bg-zinc-950/80 border-t border-zinc-800/80 flex flex-wrap items-center justify-between gap-3">
+            <div className="text-xs text-zinc-400 font-mono">
+              <span>{selectedTrackIndices.size} selected</span>
+              <span> • </span>
+              <span className="text-amber-400 uppercase font-semibold">
+                {format === 'flac' || format === 'wav' ? format.toUpperCase() : `${format.toUpperCase()} ${quality}`}
+              </span>
+            </div>
+
+            <button
+              type="button"
+              onClick={handleQueueSpotifyPlaylist}
+              disabled={isQueueing || selectedTrackIndices.size === 0}
+              className="inline-flex items-center gap-2 px-6 py-2.5 bg-gradient-to-r from-amber-500 via-amber-400 to-yellow-500 hover:brightness-110 active:scale-[0.98] disabled:opacity-50 disabled:pointer-events-none rounded-xl font-semibold text-sm text-zinc-950 transition shadow-gold-btn cursor-pointer"
+            >
+              {isQueueing ? (
+                <Loader2 className="w-4 h-4 text-zinc-950 animate-spin" />
+              ) : (
+                <Download className="w-4 h-4 text-zinc-950" />
+              )}
+              Queue Selected ({selectedTrackIndices.size})
+            </button>
           </div>
         </div>
       )}

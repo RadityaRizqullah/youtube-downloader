@@ -45,6 +45,15 @@ class TrackMetadata(BaseModel):
 SpotifyTrackMetadata = TrackMetadata
 
 
+class SpotifyPlaylistMetadata(BaseModel):
+    url: str
+    title: str
+    owner: str = "Unknown"
+    cover_url: str = ""
+    track_count: int
+    tracks: list[TrackMetadata] = []
+
+
 
 class DownloadJobCreate(BaseModel):
     url: str
@@ -119,12 +128,15 @@ class VideoSelection(BaseModel):
     url: str
     title: Optional[str] = None
     uploader: Optional[str] = None
+    artist: Optional[str] = None
     duration_s: Optional[int] = None
     thumbnail: Optional[str] = None
+    cover_url: Optional[str] = None
 
 
 class PlaylistDownloadRequest(BaseModel):
     videos: list[VideoSelection] = []
+    tracks: list[VideoSelection] = []
     format: str = "mp4"
     quality: str = "best"
     audio_only: bool = False

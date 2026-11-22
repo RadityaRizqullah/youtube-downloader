@@ -18,10 +18,34 @@ export function isValidYouTubeUrl(url: string): boolean {
 }
 
 const SPOTIFY_TRACK_REGEX =
-  /^(https?:\/\/open\.spotify\.com\/(intl-[a-z]{2}\/)?track\/|spotify:track:)([a-zA-Z0-9]{22})(\?.*)?$/
+  /^(https?:\/\/open\.spotify\.com\/(intl-[a-z]{2}\/)?track\/|spotify:track:)([a-zA-Z0-9]+)(\?.*)?$/
+
+const SPOTIFY_PLAYLIST_REGEX =
+  /^(https?:\/\/open\.spotify\.com\/(intl-[a-z]{2}\/)?playlist\/|spotify:playlist:)([a-zA-Z0-9]+)(\?.*)?$/
+
+const SPOTIFY_ALBUM_REGEX =
+  /^(https?:\/\/open\.spotify\.com\/(intl-[a-z]{2}\/)?album\/|spotify:album:)([a-zA-Z0-9]+)(\?.*)?$/
 
 export function isValidSpotifyTrackUrl(url: string): boolean {
   return SPOTIFY_TRACK_REGEX.test(url.trim())
+}
+
+export function isValidSpotifyPlaylistUrl(url: string): boolean {
+  return SPOTIFY_PLAYLIST_REGEX.test(url.trim())
+}
+
+export function isValidSpotifyAlbumUrl(url: string): boolean {
+  return SPOTIFY_ALBUM_REGEX.test(url.trim())
+}
+
+export function isValidSpotifyCollectionUrl(url: string): boolean {
+  const trimmed = url.trim()
+  return SPOTIFY_PLAYLIST_REGEX.test(trimmed) || SPOTIFY_ALBUM_REGEX.test(trimmed)
+}
+
+export function isValidSpotifyUrl(url: string): boolean {
+  const trimmed = url.trim()
+  return isValidSpotifyTrackUrl(trimmed) || isValidSpotifyCollectionUrl(trimmed)
 }
 
 export function extractVideoId(url: string): string | null {
