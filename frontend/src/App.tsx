@@ -828,56 +828,58 @@ export default function App() {
         />
 
         {/* Mode Navigation Tabs */}
-        <div className="flex border-b border-zinc-800/80 space-x-1 sm:space-x-2">
-          <button
-            type="button"
-            onClick={() => setActiveTab('single')}
-            className={`px-3.5 sm:px-4 py-2.5 text-xs sm:text-sm font-semibold border-b-2 transition cursor-pointer flex items-center gap-1.5 ${
-              activeTab === 'single'
-                ? 'border-amber-400 text-amber-300 text-rose-400'
-                : 'border-transparent text-zinc-400 hover:text-zinc-200 hover:border-zinc-700'
-            }`}
-          >
-            <Film className="w-3.5 h-3.5" />
-            Single Video
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab('batch')}
-            className={`px-3.5 sm:px-4 py-2.5 text-xs sm:text-sm font-semibold border-b-2 transition cursor-pointer flex items-center gap-1.5 ${
-              activeTab === 'batch'
-                ? 'border-amber-400 text-amber-300 text-rose-400'
-                : 'border-transparent text-zinc-400 hover:text-zinc-200 hover:border-zinc-700'
-            }`}
-          >
-            <Layers className="w-3.5 h-3.5" />
-            Batch Download
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab('playlist')}
-            className={`px-3.5 sm:px-4 py-2.5 text-xs sm:text-sm font-semibold border-b-2 transition cursor-pointer flex items-center gap-1.5 ${
-              activeTab === 'playlist'
-                ? 'border-amber-400 text-amber-300 text-rose-400'
-                : 'border-transparent text-zinc-400 hover:text-zinc-200 hover:border-zinc-700'
-            }`}
-          >
-            <ListVideo className="w-3.5 h-3.5" />
-            Playlist Download
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab('settings')}
-            className={`px-3.5 sm:px-4 py-2.5 text-xs sm:text-sm font-semibold border-b-2 transition cursor-pointer flex items-center gap-1.5 ${
-              activeTab === 'settings'
-                ? 'border-amber-400 text-amber-300'
-                : 'border-transparent text-zinc-400 hover:text-zinc-200 hover:border-zinc-700'
-            }`}
-          >
-            <SettingsIcon className="w-4 h-4 text-amber-400" />
-            Settings
-          </button>
-        </div>
+        {activePlatform !== 'spotify' && (
+          <div className="flex border-b border-zinc-800/80 space-x-1 sm:space-x-2">
+            <button
+              type="button"
+              onClick={() => setActiveTab('single')}
+              className={`px-3.5 sm:px-4 py-2.5 text-xs sm:text-sm font-semibold border-b-2 transition cursor-pointer flex items-center gap-1.5 ${
+                activeTab === 'single'
+                  ? 'border-amber-400 text-amber-300 text-rose-400'
+                  : 'border-transparent text-zinc-400 hover:text-zinc-200 hover:border-zinc-700'
+              }`}
+            >
+              <Film className="w-3.5 h-3.5" />
+              Single Video
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('batch')}
+              className={`px-3.5 sm:px-4 py-2.5 text-xs sm:text-sm font-semibold border-b-2 transition cursor-pointer flex items-center gap-1.5 ${
+                activeTab === 'batch'
+                  ? 'border-amber-400 text-amber-300 text-rose-400'
+                  : 'border-transparent text-zinc-400 hover:text-zinc-200 hover:border-zinc-700'
+              }`}
+            >
+              <Layers className="w-3.5 h-3.5" />
+              Batch Download
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('playlist')}
+              className={`px-3.5 sm:px-4 py-2.5 text-xs sm:text-sm font-semibold border-b-2 transition cursor-pointer flex items-center gap-1.5 ${
+                activeTab === 'playlist'
+                  ? 'border-amber-400 text-amber-300 text-rose-400'
+                  : 'border-transparent text-zinc-400 hover:text-zinc-200 hover:border-zinc-700'
+              }`}
+            >
+              <ListVideo className="w-3.5 h-3.5" />
+              Playlist Download
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('settings')}
+              className={`px-3.5 sm:px-4 py-2.5 text-xs sm:text-sm font-semibold border-b-2 transition cursor-pointer flex items-center gap-1.5 ${
+                activeTab === 'settings'
+                  ? 'border-amber-400 text-amber-300'
+                  : 'border-transparent text-zinc-400 hover:text-zinc-200 hover:border-zinc-700'
+              }`}
+            >
+              <SettingsIcon className="w-4 h-4 text-amber-400" />
+              Settings
+            </button>
+          </div>
+        )}
 
         {/* Platform Content Views */}
         {activeTab === 'settings' ? (
