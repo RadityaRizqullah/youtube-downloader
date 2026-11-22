@@ -31,6 +31,17 @@ class PlaylistMetadata(BaseModel):
     videos: list[VideoMetadata] = []
 
 
+class SpotifyTrackMetadata(BaseModel):
+    url: str
+    title: str
+    artist: str
+    album: str
+    duration_s: int
+    cover_url: str
+    release_year: int
+    track_number: Optional[int] = None
+
+
 
 class DownloadJobCreate(BaseModel):
     url: str

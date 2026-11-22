@@ -17,6 +17,13 @@ export function isValidYouTubeUrl(url: string): boolean {
   return YOUTUBE_VIDEO_REGEX.test(trimmed) || isPlaylistUrl(trimmed)
 }
 
+const SPOTIFY_TRACK_REGEX =
+  /^(https?:\/\/open\.spotify\.com\/(intl-[a-z]{2}\/)?track\/|spotify:track:)([a-zA-Z0-9]{22})(\?.*)?$/
+
+export function isValidSpotifyTrackUrl(url: string): boolean {
+  return SPOTIFY_TRACK_REGEX.test(url.trim())
+}
+
 export function extractVideoId(url: string): string | null {
   const trimmed = url.trim()
   const match = trimmed.match(YOUTUBE_VIDEO_REGEX)

@@ -1048,5 +1048,75 @@ describe('App Walking Skeleton', () => {
 
     expect(screen.getByText(/end time must be after start time/i)).toBeInTheDocument()
   })
+
+  it('switches to Spotify platform, inspects track and queues download job via POST /api/jobs', async () => {
+    let sentPayload: any = null
+    const mockSpotifyTrack = {
+      url: 'https://open.spotify.com/track/4cOdK2wGLETKBW3PvgPWqT',
+      title: 'Never Gonna Give You Up',
+      artist: 'Rick Astley',
+      album: 'Whenever You Need Somebody',
+      duration_s: 213,
+      cover_url: 'https://i.scdn.co/image/spotify-art.jpg',
+      release_year: 1987,
+      track_number: 1,
+    }
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (url, opts) => {
+      const urlStr = url.toString()
+      if (urlStr.includes('/api/health')) {
+        return { ok: true, json: async () => ({ ffmpeg: true, version: '0.1.0' }) } as Response
+      }
+      if (urlStr.includes('/api/spotify/info')) {
+        return { ok: true, json: async () => mockSpotifyTrack } as Response
+      }
+      if (urlStr.includes('/api/jobs') && opts?.method === 'POST') {
+        sentPayload = JSON.parse(opts.body as string)
+        return {
+          ok: true,
+          json: async () => ({
+            id: 'spotify-job-123',
+            ...sentPayload,
+            state: 'PENDING',
+            progress: 0.0,
+            created_at: '2026-11-22T10:00:00Z',
+            updated_at: '2026-11-22T10:00:00Z',
+          }),
+        } as Response
+      }
+      if (urlStr.includes('/api/jobs')) {
+        return { ok: true, json: async () => [] } as Response
+      }
+      return { ok: true, json: async () => ({}) } as Response
+    })
+
+    render(<App />)
+
+    const spotifyPlatformBtn = screen.getByRole('button', { name: /spotify engine/i })
+    fireEvent.click(spotifyPlatformBtn)
+
+    const spotifyInput = screen.getByLabelText(/spotify track/i)
+    fireEvent.change(spotifyInput, {
+      target: { value: 'https://open.spotify.com/track/4cOdK2wGLETKBW3PvgPWqT' },
+    })
+
+    const inspectBtn = screen.getByRole('button', { name: /inspect/i })
+    fireEvent.click(inspectBtn)
+
+    await waitFor(() => {
+      expect(screen.getByText('Never Gonna Give You Up')).toBeInTheDocument()
+    })
+
+    const queueBtn = screen.getByRole('button', { name: /queue download/i })
+    fireEvent.click(queueBtn)
+
+    await waitFor(() => {
+      expect(sentPayload).not.toBeNull()
+    })
+
+    expect(sentPayload.url).toBe('https://open.spotify.com/track/4cOdK2wGLETKBW3PvgPWqT')
+    expect(sentPayload.title).toBe('Never Gonna Give You Up')
+    expect(sentPayload.audio_only).toBe(true)
+  })
 })
 

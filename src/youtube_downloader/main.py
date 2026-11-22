@@ -18,6 +18,10 @@ from youtube_downloader.extractor import (
     is_playlist_url,
     is_valid_youtube_url,
 )
+from youtube_downloader.spotify import (
+    extract_spotify_track_info,
+    is_valid_spotify_track_url,
+)
 from youtube_downloader.models import DownloadJob, JobState, Settings
 from youtube_downloader.queue import QueueManager
 from youtube_downloader.schemas import (
@@ -33,6 +37,7 @@ from youtube_downloader.schemas import (
     PlaylistMetadata,
     SettingsRead,
     SettingsUpdate,
+    SpotifyTrackMetadata,
     VideoMetadata,
     VideoSelection,
 )
@@ -234,12 +239,34 @@ async def get_info(
 
 
 
+@app.get("/api/spotify/info", response_model=SpotifyTrackMetadata)
+async def get_spotify_info(url: str = Query(..., description="Spotify track URL")):
+    if not is_valid_spotify_track_url(url):
+        raise HTTPException(status_code=400, detail="Invalid Spotify URL format. Only Spotify track URLs are supported.")
+    try:
+        data = await asyncio.to_thread(extract_spotify_track_info, url)
+        return SpotifyTrackMetadata(**data)
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=f"Failed to extract Spotify info: {exc}")
+
+
 @app.post("/api/jobs", response_model=DownloadJobRead, status_code=status.HTTP_201_CREATED)
 async def create_job(payload: DownloadJobCreate, db: Session = Depends(get_db)):
-    if not is_valid_youtube_url(payload.url):
-        raise HTTPException(status_code=400, detail="Invalid YouTube URL format")
+    is_yt = is_valid_youtube_url(payload.url)
+    is_spot = is_valid_spotify_track_url(payload.url)
+    if not is_yt and not is_spot:
+        raise HTTPException(status_code=400, detail="Invalid URL format. Must be YouTube or Spotify track URL")
+
+    audio_only = payload.audio_only
+    format_choice = payload.format
+    if is_spot:
+        audio_only = True
+        if format_choice not in ("mp3", "flac", "m4a", "opus", "wav"):
+            format_choice = "mp3"
 
     if payload.start_time_s is not None or payload.end_time_s is not None:
+        if is_spot:
+            raise HTTPException(status_code=400, detail="Clipping is only supported for YouTube videos")
         if payload.start_time_s is None or payload.end_time_s is None:
             raise HTTPException(
                 status_code=400,
@@ -272,9 +299,9 @@ async def create_job(payload: DownloadJobCreate, db: Session = Depends(get_db)):
         uploader=payload.uploader,
         duration_s=payload.duration_s,
         thumbnail=payload.thumbnail,
-        format=payload.format,
+        format=format_choice,
         quality=payload.quality,
-        audio_only=payload.audio_only,
+        audio_only=audio_only,
         start_time_s=payload.start_time_s,
         end_time_s=payload.end_time_s,
         is_livestream=payload.is_livestream,

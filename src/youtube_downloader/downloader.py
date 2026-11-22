@@ -14,6 +14,7 @@ from rich.progress import Progress, BarColumn, TextColumn, TimeElapsedColumn
 from sqlalchemy.orm import Session
 from youtube_downloader.database import SessionLocal
 from youtube_downloader.models import DownloadJob, JobState, Settings
+from youtube_downloader.spotify import download_spotify_track, is_valid_spotify_track_url
 from youtube_downloader.ws import manager
 
 
@@ -281,6 +282,24 @@ def run_download_job(
             }),
             loop,
         )
+
+        if is_valid_spotify_track_url(job.url):
+            out_file = download_spotify_track(job, out_dir, loop, cancel_event, db)
+            job.output_path = out_file
+            job.state = JobState.DONE.value
+            job.progress = 100.0
+            db.commit()
+            asyncio.run_coroutine_threadsafe(
+                manager.broadcast({
+                    "id": job.id,
+                    "state": job.state,
+                    "progress": 100.0,
+                    "error": None,
+                    "output_path": job.output_path,
+                }),
+                loop,
+            )
+            return
 
         final_path: list[str] = []
         last_download_file: list[str] = []

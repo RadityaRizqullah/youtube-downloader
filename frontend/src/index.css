@@ -1,1 +1,90 @@
 @import "tailwindcss";
+
+@layer base {
+  :root {
+    color-scheme: dark;
+    --gold-primary: #d4af37;
+    --gold-bright: #f59e0b;
+    --gold-amber: #fbbf24;
+    --surface-dark: #0a0a0c;
+    --surface-card: #121215;
+    --surface-elevated: #18181c;
+  }
+
+  body {
+    background-color: #08080a;
+    color: #f4f4f5;
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    min-height: 100vh;
+  }
+}
+
+/* Subtle luxury ambient background */
+.bg-premium-mesh {
+  background: 
+    radial-gradient(circle at 50% -15%, rgba(212, 175, 55, 0.08) 0%, transparent 55%),
+    radial-gradient(circle at 85% 20%, rgba(245, 158, 11, 0.04) 0%, transparent 40%),
+    radial-gradient(circle at 15% 40%, rgba(212, 175, 55, 0.03) 0%, transparent 40%),
+    #08080a;
+}
+
+/* Gold Gradient Text */
+.text-gold-gradient {
+  background: linear-gradient(135deg, #fffbeb 0%, #fde68a 30%, #f59e0b 70%, #d97706 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+/* Subtle Gold Borders & Highlights */
+.border-gold-subtle {
+  border-color: rgba(212, 175, 55, 0.2);
+}
+
+.border-gold-subtle:hover {
+  border-color: rgba(212, 175, 55, 0.4);
+}
+
+.shadow-gold-glow {
+  box-shadow: 0 0 20px -3px rgba(245, 158, 11, 0.15);
+}
+
+.shadow-gold-btn {
+  box-shadow: 0 4px 14px 0 rgba(245, 158, 11, 0.28);
+}
+
+.shadow-gold-btn:hover {
+  box-shadow: 0 6px 20px 0 rgba(245, 158, 11, 0.4);
+}
+
+.text-rose-400.text-amber-300 {
+  color: #fcd34d !important;
+}
+
+/* Glassmorphism Card Style */
+.premium-card {
+  background-color: rgba(18, 18, 22, 0.85);
+  backdrop-filter: blur(12px);
+  border: 1px solid rgba(212, 175, 55, 0.14);
+}
+
+/* Dark Custom Scrollbars */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: #0d0d10;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #27272a;
+  border-radius: 9999px;
+  border: 1px solid rgba(212, 175, 55, 0.1);
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #3f3f46;
+}

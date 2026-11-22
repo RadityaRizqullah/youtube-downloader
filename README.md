@@ -8,9 +8,12 @@ A modern, fast, and self-hosted web application for downloading YouTube videos a
 
 - **Single Video Downloads**: Fetch video metadata preview (title, channel, duration, thumbnail, available resolutions) before queuing.
 - **Audio-Only Extraction**: Convert and download audio in MP3, M4A, or Opus formats with custom bitrates (up to 320 kbps).
+- **Dark Premium UI**: Near-black palette (`#08080a`), gold/amber metallic accents, and refined card surfaces.
+- **Modular Multi-Platform Architecture**: Extensible engine system with full YouTube support and Spotify Studio integration (lossless FLAC / 320k MP3 preview pipeline).
 - **Multiple Video Formats & Resolutions**: Supports MP4, WebM, and MKV from 360p up to 1080p and best available quality.
 - **Batch Downloading**: Paste multiple URLs at once to automatically validate and queue them.
 - **Playlist Downloads**: Extract full YouTube playlists, select or deselect specific videos, and bulk-download with one click.
+- **Livestream Download & Recording**: Detect, download, and continuously record ongoing YouTube livestreams in real time.
 - **Real-Time Progress**: Live download speed, progress bars, and stage updates (Pending, Downloading, Merging, Done) streamed via WebSockets.
 - **Queue Management**: Pause, cancel, retry failed jobs, delete jobs, or clear completed items with configurable concurrency (1–10 parallel downloads).
 - **Customizable Settings**: Set custom output directory, default audio/video formats, and filename templates (e.g., `%(title)s.%(ext)s`).
