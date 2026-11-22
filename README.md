@@ -10,13 +10,16 @@ A modern, fast, and self-hosted web application for downloading YouTube videos a
 - **Audio-Only Extraction**: Convert and download audio in MP3, M4A, or Opus formats with custom bitrates (up to 320 kbps).
 - **Dark Premium UI**: Near-black palette (`#08080a`), gold/amber metallic accents, and refined card surfaces.
 - **Modular Multi-Platform Architecture**: Extensible engine system with full YouTube support and Spotify Studio integration (lossless FLAC / 320k MP3 preview pipeline).
+- **Spotify Downloads**: Extract metadata and download Spotify tracks, playlists, and albums with format selection (FLAC, MP3, M4A, Opus).
 - **Multiple Video Formats & Resolutions**: Supports MP4, WebM, and MKV from 360p up to 1080p and best available quality.
-- **Batch Downloading**: Paste multiple URLs at once to automatically validate and queue them.
-- **Playlist Downloads**: Extract full YouTube playlists, select or deselect specific videos, and bulk-download with one click.
-- **Livestream Download & Recording**: Detect, download, and continuously record ongoing YouTube livestreams in real time.
+- **Video Clipping**: Download specific segments of YouTube videos by setting start and end timestamps.
+- **Batch Downloading**: Paste multiple YouTube or Spotify URLs at once to automatically validate and queue them.
+- **Playlist Downloads**: Extract full YouTube or Spotify playlists/albums, select or deselect specific items, and bulk-download with one click.
+- **Livestream Download & Recording**: Detect, download, and continuously record ongoing YouTube livestreams in real time with configurable duration limits.
+- **Cookie Authentication**: Bypass age-restricted or private content using browser cookies (Chrome, Firefox, Edge, Safari, Opera, Brave) or Netscape-format cookie files.
 - **Real-Time Progress**: Live download speed, progress bars, and stage updates (Pending, Downloading, Merging, Done) streamed via WebSockets.
 - **Queue Management**: Pause, cancel, retry failed jobs, delete jobs, or clear completed items with configurable concurrency (1–10 parallel downloads).
-- **Customizable Settings**: Set custom output directory, default audio/video formats, and filename templates (e.g., `%(title)s.%(ext)s`).
+- **Customizable Settings**: Set custom output directory, default audio/video formats, filename templates (e.g., `%(title)s.%(ext)s`), and authentication options.
 - **Self-Contained Serving**: FastAPI automatically serves the built React frontend in production for single-port deployment.
 
 ---
